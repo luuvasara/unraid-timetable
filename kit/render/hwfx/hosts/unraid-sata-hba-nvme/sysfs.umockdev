@@ -1,5 +1,3 @@
-# umockdev text format (https://github.com/martinpitt/umockdev); example data, written by tools/hostgen.php
-
 P: /devices/pci0000:00/0000:00:14.0/usb1/1-4/1-4:1.0/host8
 E: SUBSYSTEM=scsi
 E: DEVTYPE=scsi_host
@@ -96,6 +94,7 @@ A: rev=0001\n
 A: state=running\n
 A: type=0\n
 A: vendor=ATA\n
+H: vpd_pg80=0080001420202020202020202020202032434a4141414141
 L: driver=../../../../../../../bus/scsi/drivers/sd
 
 P: /devices/pci0000:00/0000:00:17.0/ata1/host0/target0:0:0/0:0:0:0/block/sda
@@ -106,6 +105,13 @@ E: SUBSYSTEM=block
 E: DEVTYPE=disk
 E: MAJOR=8
 E: MINOR=0
+E: ID_ATA=1
+E: ID_TYPE=disk
+E: ID_BUS=ata
+E: ID_MODEL=TOSHIBA_MG10ACA20TE
+E: ID_REVISION=0001
+E: ID_SERIAL=TOSHIBA_MG10ACA20TE_2CJAAAAA
+E: ID_SERIAL_SHORT=2CJAAAAA
 E: DEVNAME=/dev/sda
 E: DEVLINKS=/dev/disk/by-id/ata-TOSHIBA_MG10ACA20TE_2CJAAAAA
 A: dev=8:0\n
@@ -177,6 +183,7 @@ A: rev=0001\n
 A: state=running\n
 A: type=0\n
 A: vendor=ATA\n
+H: vpd_pg80=008000142020202020202020202020205a41314242424242
 L: driver=../../../../../../../bus/scsi/drivers/sd
 
 P: /devices/pci0000:00/0000:00:17.0/ata2/host1/target1:0:0/1:0:0:0/block/sdb
@@ -187,6 +194,13 @@ E: SUBSYSTEM=block
 E: DEVTYPE=disk
 E: MAJOR=8
 E: MINOR=16
+E: ID_ATA=1
+E: ID_TYPE=disk
+E: ID_BUS=ata
+E: ID_MODEL=WDC_WD80EFPX
+E: ID_REVISION=0001
+E: ID_SERIAL=WDC_WD80EFPX_ZA1BBBBB
+E: ID_SERIAL_SHORT=ZA1BBBBB
 E: DEVNAME=/dev/sdb
 E: DEVLINKS=/dev/disk/by-id/ata-WDC_WD80EFPX_ZA1BBBBB
 A: dev=8:16\n
@@ -256,6 +270,7 @@ A: rev=SVT02B6Q\n
 A: state=running\n
 A: type=0\n
 A: vendor=ATA\n
+H: vpd_pg80=008000142020202020202020202020205335414141414141
 L: driver=../../../../../../../bus/scsi/drivers/sd
 
 P: /devices/pci0000:00/0000:00:17.0/ata4/host3/target3:0:0/3:0:0:0/block/sde
@@ -264,6 +279,13 @@ E: SUBSYSTEM=block
 E: DEVTYPE=disk
 E: MAJOR=8
 E: MINOR=32
+E: ID_ATA=1
+E: ID_TYPE=disk
+E: ID_BUS=ata
+E: ID_MODEL=Samsung_SSD_870_EVO_1TB
+E: ID_REVISION=SVT02B6Q
+E: ID_SERIAL=Samsung_SSD_870_EVO_1TB_S5AAAAAA
+E: ID_SERIAL_SHORT=S5AAAAAA
 E: DEVNAME=/dev/sde
 A: dev=8:32\n
 A: queue/logical_block_size=512\n
@@ -332,6 +354,7 @@ A: rev=SVT02B6Q\n
 A: state=running\n
 A: type=0\n
 A: vendor=ATA\n
+H: vpd_pg80=008000142020202020202020202020205335424242424242
 L: driver=../../../../../../../bus/scsi/drivers/sd
 
 P: /devices/pci0000:00/0000:00:17.0/ata5/host4/target4:0:0/4:0:0:0/block/sdf
@@ -340,6 +363,13 @@ E: SUBSYSTEM=block
 E: DEVTYPE=disk
 E: MAJOR=8
 E: MINOR=48
+E: ID_ATA=1
+E: ID_TYPE=disk
+E: ID_BUS=ata
+E: ID_MODEL=Samsung_SSD_870_EVO_1TB
+E: ID_REVISION=SVT02B6Q
+E: ID_SERIAL=Samsung_SSD_870_EVO_1TB_S5BBBBBB
+E: ID_SERIAL_SHORT=S5BBBBBB
 E: DEVNAME=/dev/sdf
 A: dev=8:48\n
 A: queue/logical_block_size=512\n
@@ -410,6 +440,7 @@ A: rev=E004\n
 A: state=running\n
 A: type=0\n
 A: vendor=SEAGATE\n
+H: vpd_pg80=008000142020202020202020202020205a41314343434343
 L: driver=../../../../../../../../../bus/scsi/drivers/sd
 
 P: /devices/pci0000:00/0000:00:1c.0/0000:03:00.0/host7/port-7:2/end_device-7:2/target7:0:2/7:0:2:0/block/sdc
@@ -419,6 +450,14 @@ E: SUBSYSTEM=block
 E: DEVTYPE=disk
 E: MAJOR=8
 E: MINOR=64
+E: ID_TYPE=disk
+E: ID_BUS=scsi
+E: ID_VENDOR=SEAGATE
+E: ID_MODEL=ST18000NM004J
+E: ID_SERIAL=35000c500bbbbbbb2
+E: ID_SERIAL_SHORT=5000c500bbbbbbb2
+E: ID_SCSI_SERIAL=ZA1CCCCC
+E: ID_WWN=0x5000c500bbbbbbb2
 E: DEVNAME=/dev/sdc
 E: DEVLINKS=/dev/disk/by-id/scsi-35000c500bbbbbbb2
 A: dev=8:64\n

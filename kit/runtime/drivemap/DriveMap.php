@@ -262,7 +262,7 @@ class DriveMap {
     if ($d['ata'] !== '') { $n = $this->read("/sys/class/ata_port/{$d['ata']}/port_no"); if (ctype_digit($n)) $d['port_no'] = (int)$n; }
     $d['transport'] = $d['nvme'] !== '' ? 'nvme' : ($d['usb'] !== '' ? 'usb' : ($d['ata'] !== '' ? 'sata' : ($d['sas_port'] !== '' ? 'sas' : (strpos($p, '/virtio') !== false ? 'virtio' : ($d['hctl'] !== '' ? 'scsi' : '')))));
     $d['model'] = $this->read("/sys/block/$kname/device/model");
-    $d['serial'] = $this->read("/sys/block/$kname/device/serial");
+    $d['serial'] = $this->serial($kname);
     $d['size'] = (int)$this->read("/sys/block/$kname/size") * 512;
     $rot = $this->read("/sys/block/$kname/queue/rotational");
     $d['rotational'] = $rot === '' ? null : $rot === '1';
@@ -273,6 +273,25 @@ class DriveMap {
       }
     }
     foreach (@scandir($this->path("/sys/block/$kname/holders")) ?: [] as $h) if (strpos($h, 'dm-') === 0) $d['mapper'][] = $h;
+  }
+
+  /* The drive's serial from sysfs: NVMe has device/serial; SATA and SAS drives have none, the kernel gives the serial in
+   * SCSI VPD page 0x80 (device/vpd_pg80: page code 0x80, a 2-byte length, the serial padded with blanks); else udev's
+   * database (/run/udev/data/b<maj>:<min>: ID_SCSI_SERIAL for SAS, ID_SERIAL_SHORT). lsblk, read after this, wins. */
+  private function serial(string $kname): string {
+    $s = $this->read("/sys/block/$kname/device/serial");
+    if ($s !== '') return $s;
+    $v = @file_get_contents($this->path("/sys/block/$kname/device/vpd_pg80"), false, null, 0, 512);
+    if (is_string($v) && strlen($v) > 4 && ord($v[1]) === 0x80) {
+      $s = trim(substr($v, 4, unpack('n', substr($v, 2, 2))[1]), " \0\t\r\n");
+      if ($s !== '' && preg_match('/^[\x21-\x7e]+$/', $s)) return $s;
+    }
+    $dev = $this->read("/sys/block/$kname/dev");
+    if (!preg_match('/^\d+:\d+$/', $dev)) return '';
+    $e = [];
+    foreach (explode("\n", (string)@file_get_contents($this->path("/run/udev/data/b$dev"))) as $l)
+      if (preg_match('/^E:(ID_SCSI_SERIAL|ID_SERIAL_SHORT)=(.+)$/', $l, $m)) $e[$m[1]] = trim($m[2]);
+    return $e['ID_SCSI_SERIAL'] ?? $e['ID_SERIAL_SHORT'] ?? '';
   }
 
   private function lsblk(): array {

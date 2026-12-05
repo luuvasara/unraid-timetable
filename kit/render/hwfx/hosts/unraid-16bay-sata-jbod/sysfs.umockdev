@@ -1,5 +1,3 @@
-# umockdev text format (https://github.com/martinpitt/umockdev); example data, written by tools/hostgen.php
-
 P: /devices/pci0000:00/0000:00:01.0
 E: SUBSYSTEM=pci
 E: DRIVER=pcieport
@@ -106,6 +104,7 @@ A: rev=0001\n
 A: state=running\n
 A: type=0\n
 A: vendor=ATA\n
+H: vpd_pg80=00800014202020202020202045584a423130463546333337
 L: driver=../../../../../../../../../../bus/scsi/drivers/sd
 
 P: /devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:00.0/0000:03:00.0/ata21/host21/target21:0:0/21:0:0:0/block/sdi
@@ -116,6 +115,13 @@ E: SUBSYSTEM=block
 E: DEVTYPE=disk
 E: MAJOR=8
 E: MINOR=144
+E: ID_ATA=1
+E: ID_TYPE=disk
+E: ID_BUS=ata
+E: ID_MODEL=WDC_WD20EFPX
+E: ID_REVISION=0001
+E: ID_SERIAL=WDC_WD20EFPX_EXJB10F5F337
+E: ID_SERIAL_SHORT=EXJB10F5F337
 E: DEVNAME=/dev/sdi
 E: DEVLINKS=/dev/disk/by-id/ata-WDC_WD20EFPX_EXJB10F5F337 /dev/disk/by-path/pci-0000:03:00.0-ata-1
 A: dev=8:144\n
@@ -188,6 +194,7 @@ A: rev=0001\n
 A: state=running\n
 A: type=0\n
 A: vendor=ATA\n
+H: vpd_pg80=00800014202020202020202045584a423039314537444136
 L: driver=../../../../../../../../../../bus/scsi/drivers/sd
 
 P: /devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:00.0/0000:03:00.0/ata22/host22/target22:0:0/22:0:0:0/block/sdl
@@ -198,6 +205,13 @@ E: SUBSYSTEM=block
 E: DEVTYPE=disk
 E: MAJOR=8
 E: MINOR=128
+E: ID_ATA=1
+E: ID_TYPE=disk
+E: ID_BUS=ata
+E: ID_MODEL=WDC_WD20EFPX
+E: ID_REVISION=0001
+E: ID_SERIAL=WDC_WD20EFPX_EXJB091E7DA6
+E: ID_SERIAL_SHORT=EXJB091E7DA6
 E: DEVNAME=/dev/sdl
 E: DEVLINKS=/dev/disk/by-id/ata-WDC_WD20EFPX_EXJB091E7DA6 /dev/disk/by-path/pci-0000:03:00.0-ata-2
 A: dev=8:128\n
@@ -270,6 +284,7 @@ A: rev=0001\n
 A: state=running\n
 A: type=0\n
 A: vendor=ATA\n
+H: vpd_pg80=00800014202020202020202045584a423038434534423142
 L: driver=../../../../../../../../../../bus/scsi/drivers/sd
 
 P: /devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:00.0/0000:03:00.0/ata23/host23/target23:0:0/23:0:0:0/block/sdm
@@ -280,6 +295,13 @@ E: SUBSYSTEM=block
 E: DEVTYPE=disk
 E: MAJOR=8
 E: MINOR=112
+E: ID_ATA=1
+E: ID_TYPE=disk
+E: ID_BUS=ata
+E: ID_MODEL=ST4000VN006
+E: ID_REVISION=0001
+E: ID_SERIAL=ST4000VN006_EXJB08CE4B1B
+E: ID_SERIAL_SHORT=EXJB08CE4B1B
 E: DEVNAME=/dev/sdm
 E: DEVLINKS=/dev/disk/by-id/ata-ST4000VN006_EXJB08CE4B1B /dev/disk/by-path/pci-0000:03:00.0-ata-3
 A: dev=8:112\n
@@ -352,6 +374,7 @@ A: rev=0001\n
 A: state=running\n
 A: type=0\n
 A: vendor=ATA\n
+H: vpd_pg80=00800014202020202020202045584a423037393430463134
 L: driver=../../../../../../../../../../bus/scsi/drivers/sd
 
 P: /devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:00.0/0000:03:00.0/ata24/host24/target24:0:0/24:0:0:0/block/sdn
@@ -362,6 +385,13 @@ E: SUBSYSTEM=block
 E: DEVTYPE=disk
 E: MAJOR=8
 E: MINOR=96
+E: ID_ATA=1
+E: ID_TYPE=disk
+E: ID_BUS=ata
+E: ID_MODEL=WDC_WD80EFPX
+E: ID_REVISION=0001
+E: ID_SERIAL=WDC_WD80EFPX_EXJB07940F14
+E: ID_SERIAL_SHORT=EXJB07940F14
 E: DEVNAME=/dev/sdn
 E: DEVLINKS=/dev/disk/by-id/ata-WDC_WD80EFPX_EXJB07940F14 /dev/disk/by-path/pci-0000:03:00.0-ata-4
 A: dev=8:96\n
@@ -471,6 +501,7 @@ A: rev=M3CR046\n
 A: state=running\n
 A: type=0\n
 A: vendor=ATA\n
+H: vpd_pg80=00800014202020202020202045584a423132434442464236
 L: driver=../../../../../../../../../../bus/scsi/drivers/sd
 
 P: /devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:04.0/0000:04:00.0/ata27/host27/target27:0:0/27:0:0:0/block/sdg
@@ -481,6 +512,13 @@ E: SUBSYSTEM=block
 E: DEVTYPE=disk
 E: MAJOR=8
 E: MINOR=176
+E: ID_ATA=1
+E: ID_TYPE=disk
+E: ID_BUS=ata
+E: ID_MODEL=WDC_WDS500G1R0A-68A4W0
+E: ID_REVISION=M3CR046
+E: ID_SERIAL=WDC_WDS500G1R0A-68A4W0_EXJB12CDBFB6
+E: ID_SERIAL_SHORT=EXJB12CDBFB6
 E: DEVNAME=/dev/sdg
 E: DEVLINKS=/dev/disk/by-id/ata-WDC_WDS500G1R0A-68A4W0_EXJB12CDBFB6 /dev/disk/by-path/pci-0000:04:00.0-ata-3
 A: dev=8:176\n
@@ -553,6 +591,7 @@ A: rev=M3CR046\n
 A: state=running\n
 A: type=0\n
 A: vendor=ATA\n
+H: vpd_pg80=00800014202020202020202045584a423131354631434345
 L: driver=../../../../../../../../../../bus/scsi/drivers/sd
 
 P: /devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:04.0/0000:04:00.0/ata28/host28/target28:0:0/28:0:0:0/block/sdh
@@ -563,6 +602,13 @@ E: SUBSYSTEM=block
 E: DEVTYPE=disk
 E: MAJOR=8
 E: MINOR=160
+E: ID_ATA=1
+E: ID_TYPE=disk
+E: ID_BUS=ata
+E: ID_MODEL=CT500MX500SSD1
+E: ID_REVISION=M3CR046
+E: ID_SERIAL=CT500MX500SSD1_EXJB115F1CCE
+E: ID_SERIAL_SHORT=EXJB115F1CCE
 E: DEVNAME=/dev/sdh
 E: DEVLINKS=/dev/disk/by-id/ata-CT500MX500SSD1_EXJB115F1CCE /dev/disk/by-path/pci-0000:04:00.0-ata-4
 A: dev=8:160\n
@@ -672,6 +718,7 @@ A: rev=0001\n
 A: state=running\n
 A: type=0\n
 A: vendor=ATA\n
+H: vpd_pg80=00800014202020202020202045584a423033334637323639
 L: driver=../../../../../../../../../../bus/scsi/drivers/sd
 
 P: /devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:08.0/0000:05:00.0/ata29/host29/target29:0:0/29:0:0:0/block/sde
@@ -682,6 +729,13 @@ E: SUBSYSTEM=block
 E: DEVTYPE=disk
 E: MAJOR=8
 E: MINOR=32
+E: ID_ATA=1
+E: ID_TYPE=disk
+E: ID_BUS=ata
+E: ID_MODEL=TOSHIBA_HDWG760
+E: ID_REVISION=0001
+E: ID_SERIAL=TOSHIBA_HDWG760_EXJB033F7269
+E: ID_SERIAL_SHORT=EXJB033F7269
 E: DEVNAME=/dev/sde
 E: DEVLINKS=/dev/disk/by-id/ata-TOSHIBA_HDWG760_EXJB033F7269 /dev/disk/by-path/pci-0000:05:00.0-ata-1
 A: dev=8:32\n
@@ -754,6 +808,7 @@ A: rev=0001\n
 A: state=running\n
 A: type=0\n
 A: vendor=ATA\n
+H: vpd_pg80=00800014202020202020202045584a423032433834443237
 L: driver=../../../../../../../../../../bus/scsi/drivers/sd
 
 P: /devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:08.0/0000:05:00.0/ata31/host31/target31:0:0/31:0:0:0/block/sdj
@@ -764,6 +819,13 @@ E: SUBSYSTEM=block
 E: DEVTYPE=disk
 E: MAJOR=8
 E: MINOR=16
+E: ID_ATA=1
+E: ID_TYPE=disk
+E: ID_BUS=ata
+E: ID_MODEL=ST4000VN006
+E: ID_REVISION=0001
+E: ID_SERIAL=ST4000VN006_EXJB02C84D27
+E: ID_SERIAL_SHORT=EXJB02C84D27
 E: DEVNAME=/dev/sdj
 E: DEVLINKS=/dev/disk/by-id/ata-ST4000VN006_EXJB02C84D27 /dev/disk/by-path/pci-0000:05:00.0-ata-3
 A: dev=8:16\n
@@ -836,6 +898,7 @@ A: rev=0001\n
 A: state=running\n
 A: type=0\n
 A: vendor=ATA\n
+H: vpd_pg80=00800014202020202020202045584a423031463143373441
 L: driver=../../../../../../../../../../bus/scsi/drivers/sd
 
 P: /devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:08.0/0000:05:00.0/ata32/host32/target32:0:0/32:0:0:0/block/sdk
@@ -846,6 +909,13 @@ E: SUBSYSTEM=block
 E: DEVTYPE=disk
 E: MAJOR=8
 E: MINOR=0
+E: ID_ATA=1
+E: ID_TYPE=disk
+E: ID_BUS=ata
+E: ID_MODEL=WDC_WD40EFPX
+E: ID_REVISION=0001
+E: ID_SERIAL=WDC_WD40EFPX_EXJB01F1C74A
+E: ID_SERIAL_SHORT=EXJB01F1C74A
 E: DEVNAME=/dev/sdk
 E: DEVLINKS=/dev/disk/by-id/ata-WDC_WD40EFPX_EXJB01F1C74A /dev/disk/by-path/pci-0000:05:00.0-ata-4
 A: dev=8:0\n
@@ -938,6 +1008,7 @@ A: rev=0001\n
 A: state=running\n
 A: type=0\n
 A: vendor=ATA\n
+H: vpd_pg80=00800014202020202020202045584a423036463744453339
 L: driver=../../../../../../../../../../bus/scsi/drivers/sd
 
 P: /devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:0c.0/0000:06:00.0/ata33/host33/target33:0:0/33:0:0:0/block/sdf
@@ -948,6 +1019,13 @@ E: SUBSYSTEM=block
 E: DEVTYPE=disk
 E: MAJOR=8
 E: MINOR=80
+E: ID_ATA=1
+E: ID_TYPE=disk
+E: ID_BUS=ata
+E: ID_MODEL=WDC_WD20EFPX
+E: ID_REVISION=0001
+E: ID_SERIAL=WDC_WD20EFPX_EXJB06F7DE39
+E: ID_SERIAL_SHORT=EXJB06F7DE39
 E: DEVNAME=/dev/sdf
 E: DEVLINKS=/dev/disk/by-id/ata-WDC_WD20EFPX_EXJB06F7DE39 /dev/disk/by-path/pci-0000:06:00.0-ata-1
 A: dev=8:80\n
@@ -1020,6 +1098,7 @@ A: rev=0001\n
 A: state=running\n
 A: type=0\n
 A: vendor=ATA\n
+H: vpd_pg80=00800014202020202020202045584a423035413130433635
 L: driver=../../../../../../../../../../bus/scsi/drivers/sd
 
 P: /devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:0c.0/0000:06:00.0/ata35/host35/target35:0:0/35:0:0:0/block/sdo
@@ -1030,6 +1109,13 @@ E: SUBSYSTEM=block
 E: DEVTYPE=disk
 E: MAJOR=8
 E: MINOR=64
+E: ID_ATA=1
+E: ID_TYPE=disk
+E: ID_BUS=ata
+E: ID_MODEL=WDC_WD40EFPX
+E: ID_REVISION=0001
+E: ID_SERIAL=WDC_WD40EFPX_EXJB05A10C65
+E: ID_SERIAL_SHORT=EXJB05A10C65
 E: DEVNAME=/dev/sdo
 E: DEVLINKS=/dev/disk/by-id/ata-WDC_WD40EFPX_EXJB05A10C65 /dev/disk/by-path/pci-0000:06:00.0-ata-3
 A: dev=8:64\n
@@ -1102,6 +1188,7 @@ A: rev=0001\n
 A: state=running\n
 A: type=0\n
 A: vendor=ATA\n
+H: vpd_pg80=00800014202020202020202045584a423034304641454639
 L: driver=../../../../../../../../../../bus/scsi/drivers/sd
 
 P: /devices/pci0000:00/0000:00:01.0/0000:01:00.0/0000:02:0c.0/0000:06:00.0/ata36/host36/target36:0:0/36:0:0:0/block/sdp
@@ -1112,6 +1199,13 @@ E: SUBSYSTEM=block
 E: DEVTYPE=disk
 E: MAJOR=8
 E: MINOR=48
+E: ID_ATA=1
+E: ID_TYPE=disk
+E: ID_BUS=ata
+E: ID_MODEL=TOSHIBA_HDWG780
+E: ID_REVISION=0001
+E: ID_SERIAL=TOSHIBA_HDWG780_EXJB040FAEF9
+E: ID_SERIAL_SHORT=EXJB040FAEF9
 E: DEVNAME=/dev/sdp
 E: DEVLINKS=/dev/disk/by-id/ata-TOSHIBA_HDWG780_EXJB040FAEF9 /dev/disk/by-path/pci-0000:06:00.0-ata-4
 A: dev=8:48\n

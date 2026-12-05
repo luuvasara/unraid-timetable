@@ -12,7 +12,10 @@
  *   P: device path under /sys      A: attribute=value (C escapes)  H: attribute=hex bytes   L: link=target
  *   E: udev property               N: device node under /dev       S: link to the node, under /dev
  * Besides the device directories, the loader makes what the kernel would: /sys/block/<disk>, /sys/bus/<bus>/devices/<dev>,
- * /sys/class/<class>/<dev> and the "subsystem" view of each, and /dev nodes (empty files) with their S: links.
+ * /sys/class/<class>/<dev> and the "subsystem" view of each, and /dev nodes (empty files) with their S: links. Properties
+ * whose name starts with ID_ are udev's, not the kernel's: they go into udev's database file of the node,
+ * /run/udev/data/b<major>:<minor> (c for a character device, "S:" and "E:" lines), and not into uevent. An H: attribute
+ * is written byte for byte (binary, such as vpd_pg80); an A: attribute gets a final newline as sysfs prints it.
  * A host is untrusted input (hosts come from contributors): every path of the manifest and the umockdev file must be relative
  * (mounts: absolute below the root) without "." or ".." segments, SUBSYSTEM is one name, link targets are relative and must
  * resolve inside the root, and no file, directory or link is created through a symlink or outside realpath($root); anything
@@ -96,7 +99,8 @@ function hwfx_blkid(string $host): array {
   return $out;
 }
 
-/* umockdev text -> [path => ['A' => [name => bytes], 'L' => [name => target], 'E' => [k => v], 'N' => node|null, 'S' => [links]]]
+/* umockdev text -> [path => ['A' => [name => bytes], 'L' => [name => target], 'E' => [k => v], 'N' => node|null, 'S' => [links],
+ *                    'B' => [name => true for each attribute given as H: (binary)]]
  * Records of the same path (a parent recorded with each child) are merged. Every name and path is checked here. */
 function hwfx_parse_umockdev(string $text): array {
   $devs = []; $cur = null;
@@ -108,7 +112,7 @@ function hwfx_parse_umockdev(string $text): array {
     if ($t === 'P') {
       if (strpos($v, '/devices/') !== 0) throw new RuntimeException("hwfx: $at: path not under /devices/");
       hwfx_relpath(substr($v, 1), $at);
-      $cur = $v; $devs[$cur] = $devs[$cur] ?? ['A' => [], 'L' => [], 'E' => [], 'N' => null, 'S' => []];
+      $cur = $v; $devs[$cur] = $devs[$cur] ?? ['A' => [], 'L' => [], 'E' => [], 'N' => null, 'S' => [], 'B' => []];
       continue;
     }
     if ($cur === null) throw new RuntimeException("hwfx: $at: no P: line before it");
@@ -124,8 +128,8 @@ function hwfx_parse_umockdev(string $text): array {
         }
         hwfx_relpath($k, $at);
         if (isset($devs[$cur]['A'][$k]) && $t === 'L' || isset($devs[$cur]['L'][$k]) && $t !== 'L') throw new RuntimeException("hwfx: $at: $k is both a file and a link");
-        if ($t === 'A') $devs[$cur]['A'][$k] = stripcslashes($val);
-        elseif ($t === 'H') { $b = @hex2bin(preg_replace('/\s+/', '', $val)); if ($b === false) throw new RuntimeException("hwfx: $at: bad hex"); $devs[$cur]['A'][$k] = $b; }
+        if ($t === 'A') { $devs[$cur]['A'][$k] = stripcslashes($val); unset($devs[$cur]['B'][$k]); }
+        elseif ($t === 'H') { $b = @hex2bin(preg_replace('/\s+/', '', $val)); if ($b === false) throw new RuntimeException("hwfx: $at: bad hex"); $devs[$cur]['A'][$k] = $b; $devs[$cur]['B'][$k] = true; }
         else { if ($val === '' || $val[0] === '/') throw new RuntimeException("hwfx: $at: link target must be relative"); $devs[$cur]['L'][$k] = $val; }
         break;
       case 'N': $devs[$cur]['N'] = hwfx_relpath(explode('=', $v, 2)[0], $at); break;
@@ -208,14 +212,14 @@ function hwfx_build_sys(array $devs, string $root): void {
   foreach ($devs as $p => $d) {
     $rel = 'sys' . $p;
     hwfx_dir($root, $rel);
-    foreach ($d['A'] as $k => $v) hwfx_write($root, "$rel/$k", substr($v, -1) === "\n" ? $v : "$v\n");
+    foreach ($d['A'] as $k => $v) hwfx_write($root, "$rel/$k", isset($d['B'][$k]) || substr($v, -1) === "\n" ? $v : "$v\n");
     foreach ($d['L'] as $k => $t) {
       hwfx_symlink($root, "$rel/$k", $t);
       if ($k === 'driver') { $to = hwfx_norm("/$rel/" . dirname($k) . "/$t"); if ($to !== null) hwfx_dir($root, ltrim($to, '/')); }
     }
     // uevent as the kernel writes it: no SUBSYSTEM line (that is the "subsystem" link), DEVNAME without /dev/
     $ue = '';
-    foreach ($d['E'] as $k => $v) if ($k !== 'SUBSYSTEM') $ue .= "$k=" . ($k === 'DEVNAME' && strpos($v, '/dev/') === 0 ? substr($v, 5) : $v) . "\n";
+    foreach ($d['E'] as $k => $v) if ($k !== 'SUBSYSTEM' && strpos($k, 'ID_') !== 0) $ue .= "$k=" . ($k === 'DEVNAME' && strpos($v, '/dev/') === 0 ? substr($v, 5) : $v) . "\n";
     if ($d['E']) hwfx_write($root, "$rel/uevent", $ue);
     $sub = $d['E']['SUBSYSTEM'] ?? '';
     if ($sub === '') continue;
@@ -240,6 +244,14 @@ function hwfx_build_dev(array $devs, string $root): void {
     $node = "dev/{$d['N']}";
     if (!is_file("$root/$node")) hwfx_write($root, $node, '');
     foreach ($d['S'] as $s) hwfx_symlink($root, "dev/$s", hwfx_rel(dirname("/dev/$s"), "/$node"));
+    // udev's database entry of the node: its links and the ID_ properties (what udevadm info and libudev read)
+    $id = array_filter($d['E'], function ($k) { return strpos($k, 'ID_') === 0; }, ARRAY_FILTER_USE_KEY);
+    $maj = $d['E']['MAJOR'] ?? ''; $min = $d['E']['MINOR'] ?? '';
+    if ((!$id && !$d['S']) || !ctype_digit((string)$maj) || !ctype_digit((string)$min)) continue;
+    $db = '';
+    foreach ($d['S'] as $s) $db .= "S:$s\n";
+    foreach ($id as $k => $v) $db .= "E:$k=$v\n";
+    hwfx_write($root, 'run/udev/data/' . (($d['E']['SUBSYSTEM'] ?? '') === 'block' ? 'b' : 'c') . "$maj:$min", $db);
   }
 }
 

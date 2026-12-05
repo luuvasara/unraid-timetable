@@ -4,7 +4,15 @@
  * scope: a page that sets one of the layout's variables breaks the page. ex. "foreach (... as $i)" turns the layout's
  * tab counter into an array, PHP stops with "Cannot increment array" and that tab and every tab after it stay blank.
  * Reading a layout variable (ex. $docroot, $task) is fine; setting one is not. Pages use prefixed names instead.
- * Prints "FILE: $name on line N, ..." for each file that sets one; exit 1 if any does. */
+ * Prints "FILE: $name on line N, ..." for each file that sets one; exit 1 if any does.
+ * Pages use the short "<?" tag, which PHP reads as code only with short_open_tag on (Unraid's PHP has it on). With it off
+ * the tokenizer sees the whole page as text and the check would pass without reading it, so the script runs itself
+ * again with -d short_open_tag=1 when it is off. */
+if (!ini_get('short_open_tag')) {
+  $cmd = escapeshellarg(PHP_BINARY) . ' -d short_open_tag=1 ' . implode(' ', array_map('escapeshellarg', $argv));
+  passthru($cmd, $rc);
+  exit($rc === 0 || $rc === 1 ? $rc : 2);
+}
 const LAYOUT = ['i', 'page', 'pages', 'path', 'tabId', 'tabbed', 'evalContent', 'evalFile', 'skipIndexIncrement',
   'defaultIcon', 'docroot', 'task', 'display', 'myPage', 'useTabCookie', 'var', 'title', 'pg', 'pgs', 'nchan',
   'nchan_run', 'script', 'start', 'stop', 'running', 'icon', 'name', 'row', 'output', 'content', 'opt', 'panelTitle',

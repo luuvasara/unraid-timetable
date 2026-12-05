@@ -28,7 +28,7 @@ while IFS= read -r -d '' f; do
 done < <(find "$HERE/src" "$HERE/tests" -path '*/.work' -prune -o \( -name '*.php' -o -name '*.page' \) -print0)
 # Unraid evaluates the tabs of a page in its layout's scope: a page must not set the layout's variables (bin/page-scope.php)
 mapfile -d '' PAGES < <(find "$HERE/src" "$KIT/runtime" \( -name '*.page' -o -name '*.page.in' \) -print0)
-if out=$(php "$KIT/bin/page-scope.php" "${PAGES[@]}" 2>&1); then ok "pages keep out of the layout's variables: ${#PAGES[@]} pages"
+if out=$(php -d short_open_tag=1 "$KIT/bin/page-scope.php" "${PAGES[@]}" 2>&1); then ok "pages keep out of the layout's variables: ${#PAGES[@]} pages"
 else bad "pages set variables of Unraid's page layout (the tabs then render blank); use prefixed names:"; echo "$out"; fi
 while IFS= read -r f; do
   case $(sed -n 1p "$f") in '#!'*php*) out=$(php -l "$f" 2>&1) && ok "php -l ${f#"$HERE"/}" || bad "php -l $f: $out" ;; esac

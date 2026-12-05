@@ -1,5 +1,3 @@
-# umockdev text format (https://github.com/martinpitt/umockdev); example data, written by tools/hostgen.php
-
 P: /devices/pci0000:00/0000:00:1c.0
 E: SUBSYSTEM=pci
 E: DRIVER=pcieport
@@ -69,6 +67,7 @@ A: rev=0A81\n
 A: state=running\n
 A: type=0\n
 A: vendor=ATA\n
+H: vpd_pg80=008000142020202020202020202041533630313963353138
 L: driver=../../../../../../../../bus/scsi/drivers/sd
 
 P: /devices/pci0000:00/0000:00:1c.0/0000:01:00.0/ata1/host0/target0:0:0/0:0:0:0/block/sdb
@@ -78,6 +77,13 @@ E: SUBSYSTEM=block
 E: DEVTYPE=disk
 E: MAJOR=8
 E: MINOR=0
+E: ID_ATA=1
+E: ID_TYPE=disk
+E: ID_BUS=ata
+E: ID_MODEL=WDC_WD80EFZZ
+E: ID_REVISION=0A81
+E: ID_SERIAL=WDC_WD80EFZZ_AS6019c518
+E: ID_SERIAL_SHORT=AS6019c518
 E: DEVNAME=/dev/sdb
 E: DEVLINKS=/dev/disk/by-id/ata-WDC_WD80EFZZ_AS6019c518
 A: dev=8:0\n
@@ -147,6 +153,7 @@ A: rev=0A81\n
 A: state=running\n
 A: type=0\n
 A: vendor=ATA\n
+H: vpd_pg80=008000142020202020202020202041533630323737633061
 L: driver=../../../../../../../../bus/scsi/drivers/sd
 
 P: /devices/pci0000:00/0000:00:1c.0/0000:01:00.0/ata2/host1/target1:0:0/1:0:0:0/block/sdc
@@ -156,6 +163,13 @@ E: SUBSYSTEM=block
 E: DEVTYPE=disk
 E: MAJOR=8
 E: MINOR=16
+E: ID_ATA=1
+E: ID_TYPE=disk
+E: ID_BUS=ata
+E: ID_MODEL=WDC_WD40EFRX
+E: ID_REVISION=0A81
+E: ID_SERIAL=WDC_WD40EFRX_AS60277c0a
+E: ID_SERIAL_SHORT=AS60277c0a
 E: DEVNAME=/dev/sdc
 E: DEVLINKS=/dev/disk/by-id/ata-WDC_WD40EFRX_AS60277c0a
 A: dev=8:16\n
@@ -225,6 +239,7 @@ A: rev=0A81\n
 A: state=running\n
 A: type=0\n
 A: vendor=ATA\n
+H: vpd_pg80=008000142020202020202020202041533630336532353665
 L: driver=../../../../../../../../bus/scsi/drivers/sd
 
 P: /devices/pci0000:00/0000:00:1c.0/0000:01:00.0/ata3/host2/target2:0:0/2:0:0:0/block/sdd
@@ -234,6 +249,13 @@ E: SUBSYSTEM=block
 E: DEVTYPE=disk
 E: MAJOR=8
 E: MINOR=32
+E: ID_ATA=1
+E: ID_TYPE=disk
+E: ID_BUS=ata
+E: ID_MODEL=WDC_WD40EFRX
+E: ID_REVISION=0A81
+E: ID_SERIAL=WDC_WD40EFRX_AS603e256e
+E: ID_SERIAL_SHORT=AS603e256e
 E: DEVNAME=/dev/sdd
 E: DEVLINKS=/dev/disk/by-id/ata-WDC_WD40EFRX_AS603e256e
 A: dev=8:32\n
@@ -303,6 +325,7 @@ A: rev=0A81\n
 A: state=running\n
 A: type=0\n
 A: vendor=ATA\n
+H: vpd_pg80=008000142020202020202020202041533630346231393131
 L: driver=../../../../../../../../bus/scsi/drivers/sd
 
 P: /devices/pci0000:00/0000:00:1c.0/0000:01:00.0/ata4/host3/target3:0:0/3:0:0:0/block/sde
@@ -312,6 +335,13 @@ E: SUBSYSTEM=block
 E: DEVTYPE=disk
 E: MAJOR=8
 E: MINOR=48
+E: ID_ATA=1
+E: ID_TYPE=disk
+E: ID_BUS=ata
+E: ID_MODEL=ST4000VN008
+E: ID_REVISION=0A81
+E: ID_SERIAL=ST4000VN008_AS604b1911
+E: ID_SERIAL_SHORT=AS604b1911
 E: DEVNAME=/dev/sde
 E: DEVLINKS=/dev/disk/by-id/ata-ST4000VN008_AS604b1911
 A: dev=8:48\n
@@ -381,6 +411,7 @@ A: rev=0A81\n
 A: state=running\n
 A: type=0\n
 A: vendor=ATA\n
+H: vpd_pg80=008000142020202020202020202041533630356439373239
 L: driver=../../../../../../../../bus/scsi/drivers/sd
 
 P: /devices/pci0000:00/0000:00:1c.0/0000:01:00.0/ata5/host4/target4:0:0/4:0:0:0/block/sdf
@@ -390,6 +421,13 @@ E: SUBSYSTEM=block
 E: DEVTYPE=disk
 E: MAJOR=8
 E: MINOR=64
+E: ID_ATA=1
+E: ID_TYPE=disk
+E: ID_BUS=ata
+E: ID_MODEL=ST4000VN008
+E: ID_REVISION=0A81
+E: ID_SERIAL=ST4000VN008_AS605d9729
+E: ID_SERIAL_SHORT=AS605d9729
 E: DEVNAME=/dev/sdf
 E: DEVLINKS=/dev/disk/by-id/ata-ST4000VN008_AS605d9729
 A: dev=8:64\n
@@ -459,6 +497,7 @@ A: rev=0A81\n
 A: state=running\n
 A: type=0\n
 A: vendor=ATA\n
+H: vpd_pg80=008000142020202020202020202041533630363463333561
 L: driver=../../../../../../../../bus/scsi/drivers/sd
 
 P: /devices/pci0000:00/0000:00:1c.0/0000:01:00.0/ata6/host5/target5:0:0/5:0:0:0/block/sdg
@@ -468,6 +507,13 @@ E: SUBSYSTEM=block
 E: DEVTYPE=disk
 E: MAJOR=8
 E: MINOR=80
+E: ID_ATA=1
+E: ID_TYPE=disk
+E: ID_BUS=ata
+E: ID_MODEL=WDC_WD80EFZZ
+E: ID_REVISION=0A81
+E: ID_SERIAL=WDC_WD80EFZZ_AS6064c35a
+E: ID_SERIAL_SHORT=AS6064c35a
 E: DEVNAME=/dev/sdg
 E: DEVLINKS=/dev/disk/by-id/ata-WDC_WD80EFZZ_AS6064c35a
 A: dev=8:80\n
