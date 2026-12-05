@@ -14,7 +14,8 @@ The shared build, test and About tab of these Unraid plugins. A plugin repositor
 | `runtime/drivemap/Enclosure.php`, `enclosures/` | Goes into the package: enclosure profiles (which bay a drive sits in, from its PCI path and port; the card's PCIe links; the confirmed cabling) and the library that reads them |
 | `runtime/drivemap/DriveState.php`, `Locate.php`, `EnclosureView.php` | Goes into the package: each drive's state as Unraid last read it (no drive is woken), Locate (a read-only O_DIRECT read that flashes a drive's light), and the data of the Enclosures tab |
 | `runtime/drivemap/enclosures.*`, `badges.page.in`, `enclosure-badges.js` | Goes into the package when `ENCLOSURES=yes`: the Enclosures tab (front view, bays, Locate, cabling, links) and bay labels on the Main page |
-| `render/` | Pages rendered with Unraid's real stylesheets in headless Chrome, on a workstation; example servers for them (`drivemap-fixture.php`, `enclosure-fixture.php`, `enclosure-state-fixture.php`, `as6706t-fixture.php`) |
+| `render/` | Pages rendered with Unraid's real stylesheets in headless Chrome, on a workstation; example servers for them (`drivemap-fixture.php`, `enclosure-fixture.php`, `enclosure-state-fixture.php`, `as6706t-fixture.php`), each a thin loader of a host in `render/hwfx/` |
+| `render/hwfx/` | A copy of the unraid-hardware-fixtures repository's loader and the hosts the kit uses (example data: sysfs as umockdev recordings, `lsblk`/`blkid` output, Unraid's state files, a manifest per host; CC0-1.0). Refresh with that repository's `tools/vendor.sh <kit>/render/hwfx unraid-16bay-sata-jbod unraid-sata-hba-nvme unraid-as6706t`; `HWFX-VERSION` records the commit |
 | `tests/kit-test.sh` | Builds a throwaway plugin and checks the result |
 | `docs/STANDARD.md` | What a plugin of this family has to do |
 

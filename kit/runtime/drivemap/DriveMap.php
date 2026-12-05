@@ -11,7 +11,7 @@
  *   $map->lookupAll('host0');       every record a name fits
  *   $map->btrfs($fsid, 2);          the member with devid 2 of that btrfs filesystem
  *   $map->scan($logLine);           the drive names found in a line of text, with their records
- *   DriveMap::label($record);       "disk3 (sda, ST8000VN004-2M2101, serial ZA1B2C3D)"
+ *   DriveMap::label($record);       "disk3 (sda, WDC WD80EFPX, serial ZA1B2C3D)"
  *
  * Sources: /var/local/emhttp/disks.ini and devs.ini (Unraid's slots), /sys/block and /dev/disk (kernel names, links,
  * ports), lsblk (serial, WWN, model, size, partitions, file system ids), `btrfs filesystem show --mounted` and
