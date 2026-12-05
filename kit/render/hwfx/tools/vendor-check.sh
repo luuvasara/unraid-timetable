@@ -1,8 +1,8 @@
 #!/bin/bash
 # SPDX-License-Identifier: CC0-1.0
 # vendor-check.sh DEST [UPSTREAM-REPO] - a vendored copy (tools/vendor.sh) is unchanged: every file listed in
-# DEST/HWFX-SHA256SUMS has that hash, no file was added, and, when the upstream repository is given (or found next to the
-# consumer as ../unraid-hardware-fixtures), each file equals the upstream commit named in DEST/HWFX-VERSION.
+# DEST/HWFX-SHA256SUMS has that hash, no file was added, and, when the upstream repository is given, each file equals the
+# upstream commit named in DEST/HWFX-VERSION.
 # Exit 0 = equal, 1 = drift (listed), 2 = usage.
 set -uo pipefail
 DEST=${1:?usage: vendor-check.sh DEST [UPSTREAM-REPO]}; UP=${2:-}

@@ -34,6 +34,6 @@ while IFS= read -r f; do
   case $(sed -n 1p "$f") in '#!'*php*) out=$(php -l "$f" 2>&1) && ok "php -l ${f#"$HERE"/}" || bad "php -l $f: $out" ;; esac
 done < <(find "$HERE/src" -type f ! -name '*.js' ! -name '*.css' ! -name '*.json' ! -name '*.png' ! -name '*.page' ! -name '*.php')
 while IFS= read -r -d '' f; do node --check "$f" && ok "node --check ${f#"$HERE"/}" || bad "node --check $f"; done < <(find "$HERE/src" -name '*.js' -print0)
-# the test fixtures in render/hwfx are a vendored copy of unraid-hardware-fixtures: no file changed or added
+# the test fixtures in render/hwfx are a vendored copy of storage-hardware-fixtures: no file changed or added
 if [ -x "$KIT/render/hwfx/tools/vendor-check.sh" ]; then out=$("$KIT/render/hwfx/tools/vendor-check.sh" "$KIT/render/hwfx" 2>&1) && ok "render/hwfx: $out" || bad "render/hwfx drift: $out"; fi
 exit $fail

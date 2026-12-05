@@ -1,6 +1,6 @@
 <?php
 /* enclosure-fixture.php <dir>: an example server (example data) with a 16-bay SATA JBOD of the QNAP TL-D1600S type, for
- * DRIVEMAP_ROOT=<dir>: the host unraid-16bay-sata-jbod of render/hwfx (a copy of the unraid-hardware-fixtures repository,
+ * DRIVEMAP_ROOT=<dir>: the host 16bay-sata-jbod of render/hwfx (a copy of the storage-hardware-fixtures repository,
  * see render/hwfx/README.md). The card is a PCIe switch (1b21:2824) with four AHCI controllers (1b21:1164, subsystem
  * 1baa:c021), as the QXP-1600eS has; twelve drives, the empty bays are HDD3, HDD5, HDD7 and SSD4. Also a lone ASM1164 behind
  * no switch, which is not the enclosure.
@@ -12,7 +12,7 @@
 $W = $argv[1] ?? ($ENCLOSURE_FIXTURE ?? '');
 if ($W === '') { fwrite(STDERR, "usage: enclosure-fixture.php DIR\n"); exit(2); }
 require_once __DIR__ . '/hwfx/lib/hwfx.php';
-$encHost = __DIR__ . '/hwfx/hosts/unraid-16bay-sata-jbod';
+$encHost = __DIR__ . '/hwfx/hosts/16bay-sata-jbod';
 $encM = hwfx_load($encHost, $W, ['layers' => ['hardware']]);
 foreach ($ENCLOSURE_FIXTURE_LINKS ?? [] as $suf => $l)
   foreach (glob("$W/sys/bus/pci/devices/*") ?: [] as $d) {

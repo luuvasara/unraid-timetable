@@ -1,7 +1,7 @@
 {
-    "format": "unraid-hardware-fixtures",
-    "format_version": 1,
-    "id": "unraid-as6706t",
+    "format": "hwfx",
+    "format_version": 2,
+    "id": "asustor-as6706t",
     "description": "Asustor AS6706T (Lockerstor 6 Gen2) running Unraid: six SATA bays on an ASM1166, two NVMe drives as the pool cache/cache2.",
     "source": "example",
     "written": "2026-12-05",
@@ -48,6 +48,9 @@
             "port": 6
         }
     },
+    "platforms": [
+        "unraid"
+    ],
     "files": [
         {
             "path": "sysfs.umockdev",
@@ -68,53 +71,60 @@
             "command": "blkid -p -o export <every disk and partition node>"
         },
         {
-            "path": "unraid/disks.ini",
+            "path": "platforms/unraid/disks.ini",
             "kind": "unraid-state",
             "layer": "unraid-state",
             "mount": "/var/local/emhttp/disks.ini",
-            "command": "Unraid emhttpd state file (fields cut to the ones the tests read)"
+            "command": "Unraid emhttpd state file (fields cut to the ones the tests read)",
+            "platform": "unraid"
         },
         {
-            "path": "unraid/smart/disk1",
+            "path": "platforms/unraid/smart/disk1",
             "kind": "unraid-smart",
             "layer": "unraid-state",
             "mount": "/var/local/emhttp/smart/disk1",
-            "command": "smartctl -A as Unraid saves it per slot"
+            "command": "smartctl -A as Unraid saves it per slot",
+            "platform": "unraid"
         },
         {
-            "path": "unraid/smart/disk2",
+            "path": "platforms/unraid/smart/disk2",
             "kind": "unraid-smart",
             "layer": "unraid-state",
             "mount": "/var/local/emhttp/smart/disk2",
-            "command": "smartctl -A as Unraid saves it per slot"
+            "command": "smartctl -A as Unraid saves it per slot",
+            "platform": "unraid"
         },
         {
-            "path": "unraid/smart/disk3",
+            "path": "platforms/unraid/smart/disk3",
             "kind": "unraid-smart",
             "layer": "unraid-state",
             "mount": "/var/local/emhttp/smart/disk3",
-            "command": "smartctl -A as Unraid saves it per slot"
+            "command": "smartctl -A as Unraid saves it per slot",
+            "platform": "unraid"
         },
         {
-            "path": "unraid/smart/disk4",
+            "path": "platforms/unraid/smart/disk4",
             "kind": "unraid-smart",
             "layer": "unraid-state",
             "mount": "/var/local/emhttp/smart/disk4",
-            "command": "smartctl -A as Unraid saves it per slot"
+            "command": "smartctl -A as Unraid saves it per slot",
+            "platform": "unraid"
         },
         {
-            "path": "unraid/smart/parity",
+            "path": "platforms/unraid/smart/parity",
             "kind": "unraid-smart",
             "layer": "unraid-state",
             "mount": "/var/local/emhttp/smart/parity",
-            "command": "smartctl -A as Unraid saves it per slot"
+            "command": "smartctl -A as Unraid saves it per slot",
+            "platform": "unraid"
         },
         {
-            "path": "unraid/smart/parity2",
+            "path": "platforms/unraid/smart/parity2",
             "kind": "unraid-smart",
             "layer": "unraid-state",
             "mount": "/var/local/emhttp/smart/parity2",
-            "command": "smartctl -A as Unraid saves it per slot"
+            "command": "smartctl -A as Unraid saves it per slot",
+            "platform": "unraid"
         }
     ]
 }

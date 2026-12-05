@@ -1,12 +1,17 @@
 <?php
 /* SPDX-License-Identifier: CC0-1.0
- * hwfx.php - load a host of unraid-hardware-fixtures into a directory that looks like that host's / (sys, dev, and the
- * files the manifest gives a "mount" path), for code that takes a root prefix (DRIVEMAP_ROOT and the like).
+ * hwfx.php - load a host of these hardware fixtures into a directory that looks like that host's / (sys, dev, run/udev,
+ * and the files the manifest gives a "mount" path), for code that takes a root prefix (DRIVEMAP_ROOT and the like).
+ * lib/hwfx.py does the same in Python; tests/loaders-test.sh checks that both build the same tree.
  *
  *   require 'lib/hwfx.php';
- *   $m = hwfx_load('hosts/jbod-16bay', '/tmp/root');                       // every layer
- *   $m = hwfx_load('hosts/jbod-16bay', '/tmp/root', ['layers' => ['hardware']]);
- *   $j = hwfx_json('hosts/jbod-16bay', 'lsblk');                           // a file of the host by its kind
+ *   $m = hwfx_load('hosts/16bay-sata-jbod', '/tmp/root');                       // every layer
+ *   $m = hwfx_load('hosts/16bay-sata-jbod', '/tmp/root', ['layers' => ['hardware']]);
+ *   $j = hwfx_json('hosts/16bay-sata-jbod', 'lsblk');                           // a file of the host by its kind
+ *
+ * Layers: "hardware" is the Linux host itself (sysfs, lsblk, blkid, smartctl, ...); a platform's own files live under
+ * platforms/<platform>/ in the host directory, with "platform": "<platform>" and their own layer name (Unraid's state
+ * files: "unraid-state"). The manifest format is "hwfx" version 2 (schema/manifest.schema.json).
  *
  * sys/ is built from the host's umockdev recording (the text format of umockdev-record, https://github.com/martinpitt/umockdev):
  *   P: device path under /sys      A: attribute=value (C escapes)  H: attribute=hex bytes   L: link=target
@@ -22,7 +27,8 @@
  * else throws before it is written. Files already in $root stay unless the host has the same path.
  * PHP 7.2+ (the oldest PHP of Unraid 6.7). */
 
-const HWFX_FORMAT = 1;
+const HWFX_FORMAT = 'hwfx';
+const HWFX_FORMAT_VERSION = 2;
 const HWFX_BUSES = ['pci', 'usb', 'scsi', 'nvme-subsystem', 'platform', 'virtio', 'acpi'];
 
 /* a relative path of plain segments: no leading "/", no empty, "." or ".." segment, no NUL */
@@ -57,13 +63,18 @@ function hwfx_manifest(string $host): array {
   $f = "$host/manifest.json";
   $m = json_decode(hwfx_read($host, 'manifest.json'), true);
   if (!is_array($m)) throw new RuntimeException("hwfx: no readable manifest at $f");
-  if (($m['format'] ?? null) !== 'unraid-hardware-fixtures' || (int)($m['format_version'] ?? 0) !== HWFX_FORMAT)
-    throw new RuntimeException("hwfx: $f is not format unraid-hardware-fixtures version " . HWFX_FORMAT);
+  if (($m['format'] ?? null) !== HWFX_FORMAT || ($m['format_version'] ?? null) !== HWFX_FORMAT_VERSION)
+    throw new RuntimeException("hwfx: $f is not format " . HWFX_FORMAT . " version " . HWFX_FORMAT_VERSION);
   if (!is_array($m['files'] ?? null)) throw new RuntimeException("hwfx: $f has no file list");
   foreach ($m['files'] as $i => $e) {
+    if (!is_array($e)) hwfx_fail("$f files[$i] is not an object");
+    foreach (['path', 'kind', 'layer', 'mount', 'platform'] as $k) if (isset($e[$k]) && !is_string($e[$k])) hwfx_fail("$f files[$i]: $k is not a string");
     $p = hwfx_relpath((string)($e['path'] ?? ''), "$f files[$i]");
     if (isset($e['mount'])) hwfx_relpath(ltrim((string)$e['mount'], '/'), "$f files[$i] mount") && ((string)$e['mount'])[0] === '/' || hwfx_fail("$f files[$i]: mount must be absolute");
     if (isset($e['layer'])) hwfx_name((string)$e['layer'], "$f files[$i] layer");
+    // platforms/<name>/... belongs to that platform, and only such a file has a platform (never the hardware layer)
+    $pl = preg_match('#^platforms/([^/]+)/#', $p, $pm) ? $pm[1] : null;
+    if (($e['platform'] ?? null) !== $pl || $pl !== null && ($e['layer'] ?? 'hardware') === 'hardware') hwfx_fail("$f files[$i]: a file under platforms/<name>/ has \"platform\": \"<name>\" and a layer of its own, any other file no platform");
     hwfx_hostfile($host, $p);
   }
   return $m;
