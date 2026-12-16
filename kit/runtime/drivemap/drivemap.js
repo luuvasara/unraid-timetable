@@ -1,5 +1,6 @@
 /* Drives tab: the "All names" buttons and the search box. Answers come from kit/drivemap.php and are drawn with
- * textContent only. Unraid's pages define csrf_token; the prologue checks it on every POST. */
+ * textContent only. Unraid's pages define csrf_token; the prologue checks it on every POST.
+ * A link with ?drive=NAME (a plugin's notification: /Settings/<Page>?drive=sdc) opens this tab and finds that drive. */
 (function () {
   'use strict';
   document.querySelectorAll('.dm[data-endpoint]').forEach(function (root) {
@@ -49,5 +50,29 @@
         })
         .catch(function (err) { out.textContent = ''; line('The drive map did not answer: ' + err.message, 'dm-error'); });
     });
+
+    var want = new URLSearchParams(window.location.search).get('drive');
+    if (want && /^[A-Za-z0-9_.:-]{1,64}$/.test(want)) {
+      // after Unraid's own tab script has picked the tab from its cookie
+      window.addEventListener('load', function () {
+        openTab(root);
+        q.value = want;
+        form.dispatchEvent(new Event('submit', { cancelable: true }));
+        new MutationObserver(function (m, obs) {
+          var hit = root.querySelector('tr.dm-hit');
+          if (hit) { obs.disconnect(); hit.scrollIntoView({ block: 'center' }); }
+        }).observe(root, { subtree: true, attributes: true, attributeFilter: ['class'] });
+      });
+    }
   });
+
+  /* The tab this table is in: Unraid 7 draws tabs as buttons (role=tab) with a panel each, 6.12 as radio inputs. */
+  function openTab(root) {
+    var panel = root.closest('[role="tabpanel"]');
+    var tab = panel && panel.getAttribute('aria-labelledby') ? document.getElementById(panel.getAttribute('aria-labelledby')) : null;
+    if (tab) { tab.click(); return; }
+    var box = root.closest('.tab');
+    var radio = box ? box.querySelector('input[type="radio"]') : null;
+    if (radio && !radio.checked) radio.click();
+  }
 })();

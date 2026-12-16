@@ -64,5 +64,14 @@ file_put_contents("$bad/etc/cron.d/root", "0 1 * * * /opt/x\"<img\x20src=x\x20on
 $v2->model($bad, strtotime('2026-12-06 00:30'));
 $x = $v2->timeline() . $v2->listView();
 ok(!str_contains($x, '<img') && !str_contains($x, '<i>.sh') && str_contains($x, 'a&amp;b&quot;&lt;i'), 'text from files is escaped', substr($x, 0, 0));
+// the stylesheet: the day buttons reset everything ("all: unset"), which also takes the outline, so their focus rule must
+// come after the reset; and print shows every day, so the day headings (hidden on screen) must be shown again there.
+// The rendered check (computed styles in a browser) is in the research notes; this keeps the order from sliding back.
+$css = file_get_contents("$P/assets/timetable.css");
+$reset = strpos($css, '.tt .tt-daypick .tt-dp {'); $focus = strpos($css, '.tt .tt-daypick .tt-dp:focus-visible');
+ok($reset !== false && $focus !== false && $focus > $reset && preg_match('/\.tt-dp:focus-visible\s*\{[^}]*outline:\s*3px solid/', $css), 'the day buttons keep a focus ring after their reset');
+$print = substr($css, (int)strpos($css, '@media print'));
+ok(preg_match('/\.tt\.tt-js \.tt-dayh\s*\{[^}]*position:\s*static/', $print) === 1, 'print shows the day headings');
+
 echo ($fail ? "FAIL $fail of $n" : "ok   render: $n checks") . "\n";
 exit($fail ? 1 : 0);

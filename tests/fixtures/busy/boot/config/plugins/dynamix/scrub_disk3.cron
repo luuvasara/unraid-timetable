@@ -1,0 +1,2 @@
+# Generated btrfs scrub disk3 schedule:
+0 3 27 * * /usr/local/emhttp/plugins/dynamix/scripts/btrfs_scrub start /mnt/disk3 &> /dev/null

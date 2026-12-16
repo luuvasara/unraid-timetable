@@ -1,0 +1,2 @@
+# Generated schedule for Mover Tuning move:
+17 * * * * /usr/local/emhttp/plugins/ca.mover.tuning/mover start |& logger -t move

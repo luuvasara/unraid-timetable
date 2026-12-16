@@ -81,24 +81,61 @@ final class TtAnalyse
         foreach ($win as [$id, $s, $e]) $startAt[$id][$s] = true;
         $repeat = self::parityRepeats($jobs, $now, $to);
         $warn = [];
-        $add = function (string $rule, string $a, string $b, int $s, int $e) use (&$warn) {
+        // Each finding keeps its count, its first window and a summary of its start times (seen(): minutes, hours, first start
+        // of each day), not every start: one overlap per pair of runs grows with the square of the job count (30 heavy
+        // half-hourly jobs gave 2.2 million pairs in 35 days, over 500 MB, CodeRabbit 2026-12-10).
+        $dc = [];
+        $add = function (string $rule, string $a, string $b, int $s, int $e) use (&$warn, &$dc, $startAt) {
             $k = "$rule|$a|$b";
-            if (!isset($warn[$k])) $warn[$k] = ['rule' => $rule, 'jobs' => [$a, $b], 'window' => [$s, $e], 'count' => 0, 'starts' => []];
-            $warn[$k]['count']++;
-            $warn[$k]['starts'][] = $s;
+            if (!isset($warn[$k])) $warn[$k] = ['rule' => $rule, 'jobs' => [$a, $b], 'window' => [$s, $e], 'count' => 0, 'seen' => [], 'last' => null];
+            $w = &$warn[$k];
+            $w['count']++;
+            if ($w['last'] === $s) return;   // the same start meets several runs of the other job
+            $w['last'] = $s;
+            self::seen($w['seen'], $s, $dc);
+            // Mover Tuning: a mover that starts while the check runs is skipped (see below); a mover start before the check is not
+            if ($rule === 'mover-parity' && !isset($startAt[$b][$s])) $w['outside'] = true;
         };
-        foreach (self::overlaps($win, $byId) as [$rule, $a, $b, $s, $e]) {
-            if (($rule !== 'self' && $same($a, $b)) || ($rule === 'self' && isset($repeat[$a]))) continue;
+        self::overlaps($win, $byId, function (string $rule, string $a, string $b, int $s, int $e) use ($add, $same, $repeat) {
+            if (($rule !== 'self' && $same($a, $b)) || ($rule === 'self' && isset($repeat[$a]))) return;
             $add($rule, $a, $b, $s, $e);
+        });
+        // app tasks (library walks) that meet one heavy job: one finding per heavy job, naming the apps, not one per pair
+        $appsOf = [];
+        foreach ($warn as $k => $w) {
+            if ($w['rule'] !== 'overlap-any') continue;
+            [$a, $b] = $w['jobs'];
+            $isApp = fn($id) => ($byId[$id]['category'] ?? '') === 'app';
+            if ($isApp($a) === $isApp($b)) continue;
+            $appsOf[$isApp($a) ? $b : $a][$k] = $isApp($a) ? $a : $b;
         }
-        foreach ($repeat as $id => $r) $warn["parity-repeat|$id"] = ['rule' => 'parity-repeat', 'jobs' => [$id], 'window' => $r['window'], 'count' => $r['count'], 'starts' => $r['starts'],
-            'vars' => ['{dur}' => self::dur((int)$byId[$id]['duration']['sec']), '{gap}' => self::dur($r['gap'])]];
+        foreach ($appsOf as $heavy => $list) {
+            if (count($list) < 2) continue;
+            $g = ['rule' => 'app-overlap', 'jobs' => array_merge([$heavy], array_values($list)), 'window' => null, 'count' => 0, 'seen' => []];
+            $first = [];
+            foreach ($list as $k => $_) {
+                $w = $warn[$k];
+                if ($g['window'] === null || $w['window'][0] < $g['window'][0]) $g['window'] = $w['window'];
+                foreach ($w['seen']['d'] as $d => $t) $first[$d] = min($first[$d] ?? $t, $t);
+                unset($warn[$k]);
+            }
+            // one start per day: the heavy job meets the apps on that many days
+            foreach ($first as $t) self::seen($g['seen'], $t, $dc);
+            $g['count'] = count($first);
+            $g['vars'] = ['{n}' => (string)count($list), '{apps}' => implode(', ', array_map(fn($id) => $byId[$id]['title'], $list))];
+            $warn["app-overlap|$heavy"] = $g;
+        }
+        foreach ($repeat as $id => $r) {
+            $seen = [];
+            foreach ($r['starts'] as $t) self::seen($seen, $t, $dc);
+            $warn["parity-repeat|$id"] = ['rule' => 'parity-repeat', 'jobs' => [$id], 'window' => $r['window'], 'count' => $r['count'], 'seen' => $seen,
+                'vars' => ['{dur}' => self::dur($work = (int)($byId[$id]['duration']['total'] ?? $byId[$id]['duration']['sec']))
+                    . ($r['window'][1] - $r['window'][0] > $work ? ' (' . self::dur($r['window'][1] - $r['window'][0]) . ' from start to end, with its pauses)' : ''), '{gap}' => self::dur($r['gap'])]];
+        }
         // Mover Tuning skips a scheduled mover that starts while a check runs: the overlap is then a skipped run, not a slow one
         foreach ($warn as &$w) {
             if ($w['rule'] !== 'mover-parity' || empty($byId[$w['jobs'][1]]['skipsDuringCheck'])) continue;
-            $inside = true;
-            foreach ($w['starts'] as $t) if (!isset($startAt[$w['jobs'][1]][$t])) $inside = false;
-            if ($inside) { $w['skipped'] = true; $w['vars'] = ['{setting}' => $byId[$w['jobs'][1]]['skipsDuringCheck']['setting']]; }
+            if (empty($w['outside'])) { $w['skipped'] = true; $w['vars'] = ['{setting}' => $byId[$w['jobs'][1]]['skipsDuringCheck']['setting']]; }
         }
         unset($w);
         // starts in the same minute: a job of unknown weight next to a heavy one
@@ -123,9 +160,9 @@ final class TtAnalyse
             for ($k = $i; $k < $n && $starts[$k][1] - $starts[$i][1] <= self::CLUSTER_SPAN; $k++) $ids[$alias[$starts[$k][0]] ?? $starts[$k][0]] = true;
             if (count($ids) >= self::CLUSTER_MIN) {
                 $key = implode(',', array_keys($ids)) . '@' . date('H:i', $starts[$i][1]);
-                $clusters[$key] ??= ['rule' => 'cluster', 'jobs' => array_keys($ids), 'window' => [$starts[$i][1], $starts[$i][1] + self::CLUSTER_SPAN], 'count' => 0, 'starts' => []];
+                $clusters[$key] ??= ['rule' => 'cluster', 'jobs' => array_keys($ids), 'window' => [$starts[$i][1], $starts[$i][1] + self::CLUSTER_SPAN], 'count' => 0, 'seen' => []];
                 $clusters[$key]['count']++;
-                $clusters[$key]['starts'][] = $starts[$i][1];
+                self::seen($clusters[$key]['seen'], $starts[$i][1], $dc);
                 while ($i + 1 < $n && $starts[$i + 1][1] - $starts[$i][1] <= self::CLUSTER_SPAN) $i++;
             }
         }
@@ -152,11 +189,26 @@ final class TtAnalyse
         if ($spin > 0) {
             foreach ($jobs as $j) {
                 if (!in_array('wakes_disks', $j['impact'] ?? [], true) || ($j['schedule']['type'] ?? '') !== 'cron' || empty($j['schedule']['parsed'])) continue;
+                // a mover that moves only above a pool fill threshold starts often but touches the array disks rarely
+                if (!empty($j['threshold'])) continue;
                 $runs = count(TtCron::expand($j['schedule']['parsed'], $now, $now + 7 * 86400, 10000, $j['schedule']['guard'] ?? null));
                 if ($runs / 7 >= 4) $out[] = ['rule' => 'spinup', 'jobs' => [$j['id']], 'window' => null, 'count' => (int)round($runs / 7), 'spindown' => $spin];
             }
         }
         foreach ($ctx['unloaded'] ?? [] as $u) $out[] = ['rule' => 'not-loaded', 'jobs' => [], 'window' => null, 'count' => 1, 'file' => $u];
+        foreach ($ctx['poolGone'] ?? [] as $g) {
+            $boot = str_starts_with($g['file'], '/boot/');
+            $out[] = ['rule' => 'pool-gone', 'jobs' => [], 'window' => null, 'count' => 1, 'file' => ['file' => $g['file'], 'line' => $g['line'], 'text' => $g['text']],
+                'vars' => ['{a}' => preg_match('/^disk\d+$/', $g['pool']) ? 'an array disk' : 'a pool', '{pool}' => $g['pool'], '{what}' => $g['title'], '{when}' => $g['when'],
+                    '{file}' => $g['file'], '{op}' => $g['op'], '{fs}' => (string)($g['fsNow'] ?? ''), '{want}' => $g['fsWant'],
+                    // delete the file only when this is its one schedule line (as Unraid writes them); with others in it,
+                    // only the line goes
+                    '{fix}' => $boot && empty($g['others']) ? "Ex. remove it: delete {$g['file']} and run /usr/local/sbin/update_cron, which rebuilds the crontab from the .cron files; that is what Unraid does itself when a schedule is turned off (include/Wrappers.php parse_cron_cfg). The file holds no other schedule line."
+                        : ($boot ? "Ex. remove line {$g['line']} from {$g['file']} and run /usr/local/sbin/update_cron, which rebuilds the crontab from the .cron files. Keep the file: it holds " . ($g['others'] === 1 ? 'another schedule line' : "{$g['others']} other schedule lines") . ', which deleting it would remove too.'
+                        : ($g['file'] === '/etc/cron.d/root' ? 'Ex. run /usr/local/sbin/update_cron: it rebuilds the crontab from the .cron files on the flash drive, and this line is in none of them.'
+                            : "Ex. remove the line from {$g['file']}" . ($g['file'] === '/var/spool/cron/crontabs/root' ? ' (crontab -e as root)' : '') . '; update_cron rebuilds only /etc/cron.d/root, so it does not remove this one.'))]]
+                + (isset($g['fsNow']) ? ['variant' => 'fs'] : []);
+        }
         foreach (self::moverBlocked($jobs, $win) as $b) $out[] = $b;
         foreach ($ctx['duplicates'] ?? [] as [$a, $b]) {
             if (!isset($byId[$a], $byId[$b])) continue;
@@ -198,8 +250,10 @@ final class TtAnalyse
         }
         foreach ($out as &$w) {
             self::explain($w, $byId);
-            if (!empty($w['starts']) && $w['count'] > 6) $w['pattern'] = self::pattern($w['starts'], $days);
-            unset($w['starts']);
+            if (!empty($w['seen']) && $w['count'] > 6) $w['pattern'] = self::patternOf($w['seen'], $days);
+            // the days it happens on: several runs of a mover in one night's check are one night, not several times
+            if (!empty($w['seen']['d'])) $w['days'] = count($w['seen']['d']);
+            unset($w['seen'], $w['last'], $w['outside']);
         }
         unset($w);
         $sev = ['warning' => 0, 'info' => 1];
@@ -208,22 +262,32 @@ final class TtAnalyse
     }
 
     /** Pairs of run windows that overlap where it matters: [rule, job a, job b, start, end]. Sweep line over windows
-     *  sorted by start; a window that ends when the next starts does not overlap it. */
-    public static function overlaps(array $win, array $byId): array
+     *  sorted by start; a window that ends when the next starts does not overlap it. With $each, each pair goes to
+     *  $each(rule, a, b, start, end) as it is found and nothing is collected: the number of pairs grows with the square of
+     *  the job count, so callers that only add them up should not hold them all. */
+    public static function overlaps(array $win, array $byId, ?callable $each = null): array
     {
         $out = [];
         $active = [];
+        $pair = [];   // rule and order per pair of jobs: they depend on the jobs only, not on the run
         foreach ($win as [$id, $s, $e]) {
-            $active = array_values(array_filter($active, fn($w) => $w[2] > $s));
+            $still = [];
+            foreach ($active as $w) if ($w[2] > $s) $still[] = $w;
+            $active = $still;
             foreach ($active as [$id2, $s2, $e2]) {
                 if ($id2 === $id) {
-                    $out[] = ['self', $id, $id, $s, min($e, $e2)];
-                    continue;
+                    $t = ['self', $id, $id, $s, min($e, $e2)];
+                } else {
+                    $pk = "$id2|$id";
+                    if (!isset($pair[$pk])) {
+                        $rule = self::pairRule($byId[$id2], $byId[$id]);
+                        $pair[$pk] = $rule === null ? false : array_merge([$rule], self::order($byId[$id2], $byId[$id]));
+                    }
+                    if ($pair[$pk] === false) continue;
+                    [$rule, $a, $b] = $pair[$pk];
+                    $t = [$rule, $a, $b, max($s, $s2), min($e, $e2)];
                 }
-                $rule = self::pairRule($byId[$id2], $byId[$id]);
-                if ($rule === null) continue;
-                [$a, $b] = self::order($byId[$id2], $byId[$id]);
-                $out[] = [$rule, $a, $b, max($s, $s2), min($e, $e2)];
+                if ($each !== null) $each(...$t); else $out[] = $t;
             }
             $active[] = [$id, $s, $e];
         }
@@ -263,17 +327,47 @@ final class TtAnalyse
         $map = ['mover+parity' => 'mover-parity', 'parity+parity' => 'parity-parity', 'mover+mover' => 'mover-mover',
             'backup+mover' => 'backup-mover', 'backup+parity' => 'backup-parity', 'parity+trim' => 'trim-parity',
             'backup+update' => 'containers-twice', 'update+update' => 'containers-twice', 'backup+backup' => 'containers-twice'];
+        // an app task (Plex maintenance, a Jellyfin task, a rescan) while a backup has that app's container stopped
+        foreach ([[$a, $b], [$b, $a]] as [$x, $y]) {
+            if (($x['category'] ?? '') === 'app' && array_intersect($x['containers'] ?? (isset($x['container']) ? [$x['container']] : []), $y['stops'] ?? [])) return 'app-stopped';
+        }
         // a parity check and its own pause/resume window are one check, not two
         if ($pair === 'parity+parity' && (!empty($a['conditional']) || !empty($b['conditional']))) return null;
         if ($pair === 'pool+pool' && ($a['pool'] ?? 'a') === ($b['pool'] ?? 'b')) return ($a['poolOp'] ?? '') !== ($b['poolOp'] ?? '') && isset($a['poolOp'], $b['poolOp']) ? 'scrub-balance' : 'pool-pool';
         // a scrub or balance of a pool or of an array disk next to a parity check (a pause/resume window lowers it to info)
         if ($pair === 'parity+pool') return 'scrub-parity';
         if ($pair === 'mover+pool') return 'pool-mover';
-        if ($pair === 'backup+pool') return 'pool-backup';
+        if ($pair === 'backup+pool') {
+            [$bk, $pj] = $a['category'] === 'backup' ? [$a, $b] : [$b, $a];
+            return self::backupTouches($bk, $pj) ? 'pool-backup' : null;
+        }
+        // a backup whose sources and destination are all off the array (a pool and a network share) does not meet the check
+        if ($pair === 'backup+parity') {
+            $bk = $a['category'] === 'backup' ? $a : $b;
+            if (isset($bk['storage']) && is_array($bk['storage']) && !$bk['storage']['array']) return null;
+        }
         if (isset($map[$pair])) return $map[$pair];
         if (self::has($a, 'stops_containers') && self::has($b, 'stops_containers')) return 'containers-twice';
-        if (self::has($a, 'array_io') && self::has($b, 'array_io')) return 'overlap-any';
+        if (self::has($a, 'array_io') && self::has($b, 'array_io')) {
+            // app tasks read the media library: two at once only share the spin-up, and a mover that moves only above a
+            // fill level seldom runs at all; neither is worth a finding of its own
+            $appA = ($a['category'] ?? '') === 'app'; $appB = ($b['category'] ?? '') === 'app';
+            if ($appA && $appB) return null;
+            if (($appA && isset($b['threshold'])) || ($appB && isset($a['threshold']))) return null;
+            return 'overlap-any';
+        }
         return null;
+    }
+
+    /** Whether a backup reads or writes the pool or array disk of a pool job. Its storage (Collect.php storageOf: the
+     *  pools and array disks of its sources and destination) is unknown without its config: then it may. */
+    public static function backupTouches(array $bk, array $pj): bool
+    {
+        $st = $bk['storage'] ?? null;
+        if (!is_array($st)) return true;
+        $name = (string)($pj['pool'] ?? '');
+        if (preg_match('/^disk\d+$/', $name)) return $st['array'] && (!$st['disks'] || in_array($name, $st['disks'], true));
+        return in_array($name, $st['pools'], true);
     }
 
     /** Parity checks whose next scheduled start comes less than 12 hours after the previous run ends (or before it
@@ -281,20 +375,49 @@ final class TtAnalyse
     public static function parityRepeats(array $jobs, int $from, int $to): array
     {
         $out = [];
+        // the resume line of a check that pauses (cumulative, or Parity Check Tuning's increments)
+        $inc = null;
+        foreach ($jobs as $j) if ($j['category'] === 'parity' && !empty($j['conditional']) && ($j['schedule']['type'] ?? '') === 'cron' && !empty($j['schedule']['parsed'])) { $inc = $j; break; }
         foreach ($jobs as $j) {
             $s = $j['schedule'];
             if ($j['category'] !== 'parity' || !empty($j['conditional']) || ($s['type'] ?? '') !== 'cron' || empty($s['parsed'])) continue;
-            $d = max(60, (int)($j['duration']['sec'] ?? 0));
-            $t = TtCron::expand($s['parsed'], $from - $d, $to, 2000, $s['guard'] ?? null, $s['every7Base'] ?? null);
+            // a check that pauses (Collect.php capParity) has its first part in 'sec' and the whole check in 'total':
+            // it ends when the rest is worked off in the resume windows (self::checkEnd), so a check of 8 hours in
+            // parts of 4 is still running a day later
+            $first = max(60, (int)($j['duration']['sec'] ?? 0)); $total = max($first, (int)($j['duration']['total'] ?? 0));
+            // the starts from $from on, and the last one before it (that check can still run at $from): looked for a day
+            // back, then 2, 4, ... up to 92 days, so a frequent schedule does not use up the cap before $from
+            $g = $s['guard'] ?? null; $b = $s['every7Base'] ?? null;
+            $prev = [];
+            for ($back = 86400; !$prev && $back <= 128 * 86400; $back *= 2) $prev = TtCron::expand($s['parsed'], $from - min($back, 92 * 86400), $from, 2000, $g, $b);
+            $t = array_merge($prev ? [end($prev)] : [], TtCron::expand($s['parsed'], $from, $to, 2000, $g, $b));
             for ($i = 0; $i + 1 < count($t); $i++) {
-                $gap = $t[$i + 1] - ($t[$i] + $d);
-                if ($gap >= 12 * 3600 || $t[$i + 1] < $from) continue;
-                $out[$j['id']] ??= ['window' => [$t[$i + 1], $t[$i + 1] + $d], 'count' => 0, 'starts' => [], 'gap' => max(0, $gap)];
+                $end = $total > $first && $inc !== null ? self::checkEnd($t[$i], $first, $total, $inc) : $t[$i] + $total;
+                $gap = $t[$i + 1] - $end;
+                if ($gap >= 12 * 3600) continue;
+                $out[$j['id']] ??= ['window' => [$t[$i + 1], $t[$i + 1] + ($end - $t[$i])], 'count' => 0, 'starts' => [], 'gap' => max(0, $gap)];
                 $out[$j['id']]['count']++;
                 $out[$j['id']]['starts'][] = $t[$i + 1];
             }
         }
         return $out;
+    }
+
+    /** When a check that pauses ends: its first part ($first seconds from $start), then the resume windows of $inc
+     *  (each as long as $inc's duration; an every-7th-day guard counted from this start, as sbSynced is) until $total is
+     *  worked off. A check the windows do not finish in 92 days ends then. */
+    private static function checkEnd(int $start, int $first, int $total, array $inc): int
+    {
+        $g = $inc['schedule']['guard'] ?? null;
+        if (($g['kind'] ?? '') === 'dates') $g = $g['inner'] ?? null;   // the days Collect picked are for the checks it saw
+        $len = max(60, (int)($inc['duration']['sec'] ?? 3600));
+        $left = $total - $first; $end = $start + $first;
+        foreach (TtCron::expand($inc['schedule']['parsed'], $start + $first, $start + 92 * 86400, 400, $g, $start + TtCron::START_DELAY) as $w) {
+            $end = $w + min($len, $left);
+            $left -= $len;
+            if ($left <= 0) return $end;
+        }
+        return $start + 92 * 86400;
     }
 
     /** Movers that Mover Tuning holds back while a check runs, where that means days without a move: a check that
@@ -346,7 +469,7 @@ final class TtAnalyse
     /** Which job is named first in a pair warning: the heavier, then the one with the lower id. */
     private static function order(array $a, array $b): array
     {
-        $rank = ['parity' => 0, 'backup' => 1, 'mover' => 2, 'update' => 3, 'trim' => 4, 'pool' => 5];
+        $rank = ['parity' => 0, 'backup' => 1, 'mover' => 2, 'update' => 3, 'trim' => 4, 'pool' => 5, 'app' => 6];
         $ra = $rank[$a['category']] ?? 9; $rb = $rank[$b['category']] ?? 9;
         if ($ra === $rb) return strcmp($a['id'], $b['id']) <= 0 ? [$a['id'], $b['id']] : [$b['id'], $a['id']];
         return $ra < $rb ? [$a['id'], $b['id']] : [$b['id'], $a['id']];
@@ -417,6 +540,9 @@ final class TtAnalyse
             'pool-backup' => ['info', '%1$s overlaps %2$s',
                 'The backup stops containers and copies appdata, usually kept on a pool; if it is this pool, the backup takes longer and the containers stay down longer.',
                 'Ex. start the backup after the pool job has finished.'],
+            'app-stopped' => ['warning', '%1$s stops the container of %2$s',
+                'The backup stops this container for a while during the time the app has set for this task; the task is cut off or does not run, and starts again on its next day.',
+                'Ex. move the app\'s task window to a time the backup is done.'],
             'self' => ['warning', '%1$s can still be running when its next run starts',
                 'Its runs take longer than the time between them; the next run then either waits, is skipped, or runs twice at once, depending on the job.',
                 'Ex. run it less often, or check whether its runs really take this long.'],
@@ -432,9 +558,20 @@ final class TtAnalyse
             's3-sleep' => ['info', '%3$d jobs may find the server asleep',
                 'S3 Sleep puts the server to sleep when its drives are idle, outside the hours and days you excluded; a job that is due while it sleeps does not run.',
                 'Ex. exclude the hours of your nightly jobs in the S3 Sleep settings, or move the jobs into those hours.'],
+            // a warning, not information: the line fails quietly today, but a new pool or disk given the old name gets
+            // this scrub or balance at the old time without anyone setting it up
+            'pool-gone' => ['warning', 'Schedule for {op} on {a} that no longer exists: {pool}',
+                '{what}, {when}, from {file}. This server has no pool or array disk called {pool} any more, so the line runs and fails each time; it is left out of the timeline, the overlaps and the plan. If a pool or disk is given that name again, it gets this schedule without anyone setting it up.',
+                '{fix}'],
+            'pool-gone:fs' => ['warning', 'Schedule for {op} on {pool}, which is now {fs}',
+                '{what}, {when}, from {file}. {pool} is formatted {fs} now and a {op} works only on {want}, so the line runs and fails each time; Unraid shows this schedule on the device page only for {want}, so it cannot be turned off there. It is left out of the timeline, the overlaps and the plan.',
+                '{fix}'],
             'not-loaded' => ['info', 'A schedule on the flash drive is not in the crontab',
                 '%6$s: %7$s. A line that is not in the crontab never runs.',
                 'Ex. a .cron file left behind by a removed plugin; if the job should run, set it up again on its settings page.'],
+            'app-overlap' => ['info', '%1$s meets {n} app tasks',
+                '{apps} read the media library while it runs; they share the disks, so each takes longer.',
+                'Ex. set the app tasks to a time the heavy job is not running; the Plan tab suggests one.'],
             'spinup' => ['info', '%1$s wakes the disks about %3$d times a day',
                 'Disks spin down after %5$s idle, and a job that touches them that often keeps waking them; each spin-up costs time and wear.',
                 'Ex. run it less often, or set the job to run only when there is work.'],
@@ -453,7 +590,7 @@ final class TtAnalyse
         $w['title'] = strtr($w['title'], $vars); $w['why'] = strtr($w['why'], $vars); $w['example'] = strtr($w['example'], $vars);
         unset($w['vars'], $w['sev'], $w['variant'], $w['skipped']);
         // a backup finding names the containers the backup stops, the link users miss between restarts and the backup
-        if (in_array($w['rule'], ['backup-mover', 'backup-parity', 'containers-twice', 'pool-backup', 'duplicate'], true)) {
+        if (in_array($w['rule'], ['backup-mover', 'backup-parity', 'containers-twice', 'pool-backup', 'duplicate', 'app-stopped'], true)) {
             foreach (array_unique($w['jobs']) as $id) if (!empty($byId[$id]['stops'])) { $w['why'] .= ' ' . $byId[$id]['title'] . ': ' . self::stopsText($byId[$id]['stops']) . '.'; break; }
         }
         foreach ($w['jobs'] as $id) {
@@ -468,8 +605,23 @@ final class TtAnalyse
      *  there is no simple pattern (the caller then falls back to the count). Hundreds of "more times" say less than this. */
     public static function pattern(array $starts, int $days): ?string
     {
-        $min = []; $hour = []; $day = [];
-        foreach ($starts as $t) { $min[date('i', $t)] = 1; $hour[date('G', $t)] = 1; $day[date('Y-m-d', $t)] = 1; }
+        $seen = []; $dc = [];
+        foreach ($starts as $t) self::seen($seen, $t, $dc);
+        return self::patternOf($seen, $days);
+    }
+
+    /** Fold one start time into a summary: the minutes, hours and days seen, and the first start of each day. $dc caches
+     *  the date parts per time (the same window starts come up again for every job they meet). */
+    private static function seen(array &$p, int $t, array &$dc): void
+    {
+        [$mi, $h, $d] = $dc[$t] ??= [date('i', $t), date('G', $t), date('Y-m-d', $t)];
+        $p['m'][$mi] = 1; $p['h'][$h] = 1;
+        if (!isset($p['d'][$d]) || $t < $p['d'][$d]) $p['d'][$d] = $t;
+    }
+
+    private static function patternOf(array $p, int $days): ?string
+    {
+        $min = $p['m'] ?? []; $hour = $p['h'] ?? []; $day = $p['d'] ?? [];
         if (count($min) !== 1) return null;
         $m = array_key_first($min);
         if (count($hour) === 24) return "every hour, at :$m";

@@ -6,13 +6,14 @@
 
 require_once __DIR__ . '/Collect.php';
 require_once __DIR__ . '/Analyse.php';
+require_once __DIR__ . '/Plan.php';
 
 final class TtView
 {
     public const CATS = [
         'parity' => ['Parity check', 1], 'mover' => ['Mover', 2], 'backup' => ['Backup', 3], 'update' => ['Updates', 4],
         'scripts' => ['User Scripts', 5], 'trim' => ['TRIM', 6], 'pool' => ['Pool maintenance', 7], 'checks' => ['Checks and reports', 8],
-        'other' => ['Other', 0], 'sleep' => ['Sleep', 0],
+        'app' => ['App tasks', 9], 'other' => ['Other', 0], 'sleep' => ['Sleep', 0],
     ];
     /** Settings pages of other plugins, shown as links only when that plugin is installed. */
     private const NEEDS = ['/Settings/Userscripts' => 'user.scripts', '/Settings/AB.Main' => 'appdata.backup', '/Settings/AB.Beta.Main' => 'appdata.backup.beta',
@@ -53,12 +54,61 @@ final class TtView
             $days[] = [$s, $e];   // a day with a clock change is 23 or 25 hours long
         }
         $win = TtAnalyse::windows($jobs, $days[0][0], $days[6][1]);
+        $hits = [];
+        $bands = self::bands($win, $byId, $hits);
         return self::$model = [
             'now' => $now, 'jobs' => $jobs, 'byId' => $byId, 'days' => $days, 'windows' => $win,
-            'overlaps' => TtAnalyse::overlaps($win, $byId),
+            'overlaps' => $bands, 'hits' => $hits,
             'warnings' => TtAnalyse::warnings($jobs, $now, self::HORIZON_DAYS, $c['context']),
             'context' => $c['context'], 'notes' => $c['notes'],
         ];
+    }
+
+    /** The overlaps of the 7 days as bands: one per time span and severity, [severity, start, end, job ids, pairs, number
+     *  of pairs]. Pairs that share a span exactly (many jobs on one schedule) make one band that names the first
+     *  BAND_PAIRS of them. Jobs that start a little apart make spans that differ: past BAND_SPANS bands, an overlap that
+     *  meets the last band of its severity joins it (the band grows to cover both), so the page and the memory stay in
+     *  proportion to the runs, not to the square of the jobs. TtAnalyse::overlaps gives the pairs by start time.
+     *  $hits gets each job's own overlap times per severity, [start, end, severity], joined only where they touch: a
+     *  run is marked from these, so a band that grew past one job's overlap does not mark that job's other runs. */
+    public const BAND_PAIRS = 3;
+    public const BAND_SPANS = 500;
+
+    private static function bands(array $win, array $byId, ?array &$hits = null): array
+    {
+        $bands = []; $last = []; $hits = [];
+        TtAnalyse::overlaps($win, $byId, function (string $rule, string $a, string $b, int $s, int $e) use (&$bands, &$last, &$hits, $byId) {
+            $sev = TtAnalyse::severity($rule, $byId[$a], $byId[$b]);
+            $k = "$sev|$s|$e";
+            if (!isset($bands[$k]) && count($bands) >= self::BAND_SPANS && isset($last[$sev]) && $s < $bands[$last[$sev]][2]) {
+                $k = $last[$sev];
+                $bands[$k][2] = max($bands[$k][2], $e);
+            }
+            $bands[$k] ??= [$sev, $s, $e, [], [], 0];
+            $last[$sev] = $k;
+            $bands[$k][3][$a] = true; $bands[$k][3][$b] = true;
+            if ($bands[$k][5]++ < self::BAND_PAIRS) $bands[$k][4][] = [$a, $b];
+            foreach ([$a, $b] as $id) {
+                $h = &$hits[$id][$sev];
+                $n = $h ? count($h) - 1 : -1;
+                if ($n >= 0 && $s <= $h[$n][1]) $h[$n][1] = max($h[$n][1], $e);
+                else $h[] = [$s, $e];
+                unset($h);
+            }
+        });
+        foreach ($hits as $id => $bySev) {
+            $l = [];
+            foreach ($bySev as $sev => $spans) foreach ($spans as [$s, $e]) $l[] = [$s, $e, $sev];
+            $hits[$id] = $l;
+        }
+        return array_values($bands);
+    }
+
+    private function bandWords(array $m, array $band): string
+    {
+        [, , , , $pairs, $n] = $band;
+        $w = implode('; ', array_map(fn($p) => $m['byId'][$p[0]]['title'] . ' and ' . $m['byId'][$p[1]]['title'], $pairs));
+        return $w . ($n > count($pairs) ? sprintf('; and %d more pair%s', $n - count($pairs), $n - count($pairs) > 1 ? 's' : '') : '');
     }
 
     /* ---------- small formatters ---------- */
@@ -78,6 +128,14 @@ final class TtView
     {
         return $j['title'] . (!empty($j['description']) ? ': ' . $j['description'] : '')
             . (!empty($j['stops']) ? ': ' . TtAnalyse::stopsText($j['stops'], $j['stopsAt'] ?? null) : '');
+    }
+
+    /** A job's length in words: a check that pauses runs in parts, ex. "16 h per part, 45 h in total"; the measured
+     *  total is not the 16 h of its first part. */
+    public static function lenWords(array $d): string
+    {
+        $sec = (int)($d['sec'] ?? 0); $total = (int)($d['total'] ?? 0);
+        return $total > $sec ? self::dur($sec) . ' per part, ' . self::dur($total) . ' in total' : self::dur($sec);
     }
 
     public static function dur(int $sec): string
@@ -160,7 +218,9 @@ final class TtView
             $o .= '<li class="tt-f tt-f-' . $sev . '"><span class="tt-sev"><i class="fa fa-' . ($sev === 'warning' ? 'exclamation-triangle' : 'info-circle') . '" aria-hidden="true"></i> ' . ($sev === 'warning' ? 'Warning' : 'Info') . '</span>';
             $o .= '<div class="tt-fbody"><p class="tt-ftitle">' . self::h($w['title']) . '</p>';
             if ($w['window']) {
-                $more = !empty($w['pattern']) ? ', then ' . $w['pattern'] : ($w['count'] > 1 ? sprintf(', and %d more time%s in the next %d days', $w['count'] - 1, $w['count'] > 2 ? 's' : '', self::HORIZON_DAYS) : '');
+                // counted in days: a check that meets five mover runs in one night meets it on one night
+                $n = isset($w['days']) ? $w['days'] - 1 : $w['count'] - 1;
+                $more = !empty($w['pattern']) ? ', then ' . $w['pattern'] : ($n > 0 ? sprintf(', and on %d more day%s in the next %d days', $n, $n > 1 ? 's' : '', self::HORIZON_DAYS) : '');
                 if ($w['rule'] === 'cluster') $o .= '<p class="tt-when">From ' . self::h($this->dayTime($w['window'][0])) . self::h($more) . '</p>';
                 else $o .= '<p class="tt-when">Next: ' . self::h($this->dayTime($w['window'][0])) . '&ndash;' . self::h($this->time($w['window'][1])) . ' (' . self::h(self::dur($w['window'][1] - $w['window'][0])) . ')' . self::h($more) . '</p>';
             }
@@ -228,12 +288,11 @@ final class TtView
         $o .= '</div>';
         // overlap bands and the now line, behind and over the rows
         $o .= '<div class="tt-over" aria-hidden="true">';
-        $conflictIds = [];
-        foreach ($m['overlaps'] as [$rule, $a, $b, $s, $e]) {
+        $conflictIds = $m['hits'] ?? [];
+        foreach ($m['overlaps'] as $band) {
+            [$sev, $s, $e, $ids] = $band;
             if ($e <= $ds || $s >= $de) continue;
-            $sev = TtAnalyse::severity($rule, $m['byId'][$a], $m['byId'][$b]);
-            $conflictIds[$a][] = [$s, $e, $sev]; $conflictIds[$b][] = [$s, $e, $sev];
-            $o .= '<span class="tt-band tt-band-' . $sev . '" style="left:' . $pct($s) . '%;width:' . max(0.3, $pct($e) - $pct($s)) . '%" title="' . self::h($m['byId'][$a]['title'] . ' and ' . $m['byId'][$b]['title'] . ' overlap ' . $this->time($s) . '-' . $this->time($e)) . '"></span>';
+            $o .= '<span class="tt-band tt-band-' . $sev . '" style="left:' . $pct($s) . '%;width:' . max(0.3, $pct($e) - $pct($s)) . '%" title="' . self::h($this->bandWords($m, $band) . ' overlap ' . $this->time($s) . '-' . $this->time($e)) . '"></span>';
         }
         if ($today) $o .= '<span class="tt-now" style="left:' . $pct($m['now']) . '%"></span>';
         $o .= '</div>';
@@ -247,7 +306,9 @@ final class TtView
                     $basis = $j['duration']['basis'] ?? 'default';
                     $kind = $basis === 'unknown' ? 'tt-unk' : (in_array($basis, ['history', 'config'], true) ? 'tt-known' : 'tt-est');
                     $sev = null;
-                    foreach ($conflictIds[$id] ?? [] as [$cs, $ce, $cv]) if ($cs < $e && $ce > $s) $sev = ($sev === 'warning' || $cv === 'warning') ? 'warning' : 'info';
+                    // only the overlaps on this day: a run that goes on past midnight is marked on each day by its own part
+                    $vs = max($s, $ds); $ve = min($e, $de);
+                    foreach ($conflictIds[$id] ?? [] as [$cs, $ce, $cv]) if ($cs < $ve && $ce > $vs) $sev = ($sev === 'warning' || $cv === 'warning') ? 'warning' : 'info';
                     $cut = ($s < $ds ? ' tt-cutl' : '') . ($e > $de ? ' tt-cutr' : '');
                     $aria = $j['title'] . (!empty($j['description']) ? ' (' . $j['description'] . ')' : '') . ', ' . $this->time($s) . ' to ' . $this->time($e) . ' (' . self::dur($e - $s) . ', ' . ($kind === 'tt-known' ? 'measured' : ($kind === 'tt-est' ? 'estimated' : 'length unknown')) . ')' . ($sev ? ", overlaps another job, $sev" : '');
                     $o .= '<span role="listitem" class="tt-bar tt-c-' . self::catOf($j) . " $kind$cut" . ($sev ? " tt-hit tt-hit-$sev" : '') . '" style="left:' . $pct($s) . '%;width:' . max(0.45, $pct($e) - $pct($s)) . '%" title="' . self::h($aria) . '" aria-label="' . self::h($aria) . '">'
@@ -286,10 +347,12 @@ final class TtView
         foreach ($m['windows'] as [$id, $s, $e]) {
             foreach ($m['days'] as $i => [$ds, $de]) if ($s >= $ds && $s < $de) $cells[$i][(int)date('G', $s)][] = $m['byId'][$id]['title'];
         }
-        foreach ($m['overlaps'] as [$rule, $a, $b, $s, $e]) {
+        foreach ($m['overlaps'] as [$sev, $s, $e, $ids, $pairs, $n]) {
+            $names = array_map(fn($p) => $m['byId'][$p[0]]['title'] . ' + ' . $m['byId'][$p[1]]['title'], $pairs);
+            if ($n > count($pairs)) $names[] = sprintf('%d more pair%s', $n - count($pairs), $n - count($pairs) > 1 ? 's' : '');
             foreach ($m['days'] as $i => [$ds, $de]) {
                 for ($t = max($s, $ds); $t < min($e, $de); $t = (intdiv($t, 3600) + 1) * 3600) {
-                    $over[$i][(int)date('G', $t)][] = $m['byId'][$a]['title'] . ' + ' . $m['byId'][$b]['title'];
+                    foreach ($names as $x) $over[$i][(int)date('G', $t)][$x] = $x;
                 }
             }
         }
@@ -326,7 +389,7 @@ final class TtView
         if (!$runs) return '';
         usort($runs, fn($a, $b) => $a[0] <=> $b[0]);
         $o = '<h3 class="tt-h">Later this month</h3><p class="tt-muted">Jobs that do not run every week, such as a monthly parity check, in the ' . self::HORIZON_DAYS . ' days from today.</p><ul class="tt-later">';
-        foreach ($runs as [$t, $j]) $o .= '<li><span class="tt-sw tt-c-' . self::catOf($j) . '"></span><span class="tt-tnum">' . self::h($this->dayTime($t)) . '</span> ' . self::h($j['title']) . ' <span class="tt-muted">(' . self::h(self::dur($j['duration']['sec'])) . ')</span></li>';
+        foreach ($runs as [$t, $j]) $o .= '<li><span class="tt-sw tt-c-' . self::catOf($j) . '"></span><span class="tt-tnum">' . self::h($this->dayTime($t)) . '</span> ' . self::h($j['title']) . ' <span class="tt-muted">(' . self::h(self::lenWords($j['duration'])) . ')</span></li>';
         return $o . '</ul>';
     }
 
@@ -346,7 +409,7 @@ final class TtView
             $next = $s['type'] === 'cron' ? TtAnalyse::nextRun($j, $m['now']) : null;
             $when = $s['text'] ?? '';
             if (!empty($s['error'])) $when = 'cannot be read: ' . $s['error'];
-            $len = $s['type'] === 'cron' && !empty($j['frequent']) ? 'short, runs ' . $s['perDay'] . ' times a day' : (isset($j['duration']) && in_array($s['type'], ['cron'], true) ? self::dur($j['duration']['sec']) . ' (' . ($j['duration']['basis'] === 'history' ? 'measured' : ($j['duration']['basis'] === 'config' ? 'from its settings' : 'assumed')) . ')' : '');
+            $len = $s['type'] === 'cron' && !empty($j['frequent']) ? 'short, runs ' . $s['perDay'] . ' times a day' : (isset($j['duration']) && in_array($s['type'], ['cron'], true) ? self::lenWords($j['duration']) . ' (' . ($j['duration']['basis'] === 'history' ? 'measured' : ($j['duration']['basis'] === 'config' ? 'from its settings' : 'assumed')) . ')' : '');
             $src = $j['source']['file'] . ($j['source']['line'] ? ':' . $j['source']['line'] : '');
             $o .= '<tr class="tt-row-' . self::catOf($j) . '"><td data-h="Job"><span class="tt-sw tt-c-' . self::catOf($j) . '"></span><strong>' . self::h($j['title']) . '</strong><br><span class="tt-muted">' . self::h($j['owner']) . '</span>'
                 . (!empty($j['description']) ? '<br><span class="tt-muted">' . self::h($j['description']) . '</span>' : '')
@@ -385,6 +448,320 @@ final class TtView
             $o .= '<li><span class="tt-sw tt-c-' . self::catOf($j) . '"></span><span class="tt-tnum">' . self::h($this->dayTime($t)) . '</span> <span class="tt-muted">(' . self::h($rel) . ')</span> ' . self::h($j['title']) . '</li>';
         }
         return $o . '</ol>';
+    }
+
+    /* ---------- Plan tab ---------- */
+
+    /** The preference from the page's GET form: [key, quiet hours]. Nothing chosen, or anything not valid, is "none":
+     *  no quiet hours, as when a server may be loud is the owner's choice and not one to assume. */
+    public static function preference(array $get): array
+    {
+        $k = is_string($get['quiet'] ?? null) ? $get['quiet'] : 'none';
+        $q = TtPlan::quietHours($k, $get['from'] ?? null, $get['to'] ?? null);
+        if ($q === null) { $k = 'none'; $q = TtPlan::PRESETS['none']; }
+        return [$k, $q];
+    }
+
+    public function planView(array $get = []): string
+    {
+        $m = $this->model();
+        [$key, $quiet] = self::preference($get);
+        $o = $this->prefForm($key, $quiet);
+        $plan = (new TtPlan($m['jobs'], $m['now'], $quiet))->plan();
+        $o .= $this->planSummary($plan);
+        $o .= $this->planMoves($m, $plan);
+        $o .= $this->planConflicts($m, $plan);
+        $o .= $this->planKept($m, $plan);
+        $o .= $this->planWeek($m, $plan);
+        $o .= $this->planBlind($m);
+        return $o;
+    }
+
+    private function prefForm(string $key, array $q): string
+    {
+        $hh = fn(int $h) => sprintf('%02d:00', $h);
+        $none = TtPlan::noQuiet($q);
+        $opts = [
+            'none' => ['No quiet hours', 'Only keeps jobs from overlapping; heavy disk work may run at any hour.', 'The default: when a server may be loud is your choice. Ex. a server in a closet, a garage or a basement, where nobody hears it at night.'],
+            'nights' => ['Quiet nights', 'Disks and fans rest 22:00-08:00; heavy jobs run 08:00-22:00.', 'Also moves disk-heavy jobs out of the night. Ex. if the server is in a bedroom or living room, a scrub of an array disk at 03:00 moves to 13:00.'],
+            'days' => ['Quiet days / cheap power', 'Heavy jobs run 23:00-07:00; the disks rest in the day.', 'Also moves disk-heavy jobs out of the day. Ex. for a night electricity rate, or a server next to a home office, the parity check runs in nightly parts, 23:00-07:00.'],
+            'custom' => ['Custom quiet hours', 'Your own quiet hours; heavy jobs run in the rest of the day.', 'Ex. quiet 18:00-09:00 puts heavy jobs between 09:00 and 18:00, when solar power covers them.'],
+        ];
+        $o = '<form method="get" class="tt-pref" id="tt-pref"><fieldset><legend class="tt-h">Should some hours be quiet?</legend>';
+        foreach ($opts as $k => [$name, $what, $why]) {
+            $o .= '<div class="tt-opt"><input type="radio" name="quiet" id="tt-q-' . $k . '" value="' . $k . '"' . ($k === $key ? ' checked' : '') . ' aria-describedby="tt-qd-' . $k . '">'
+                . '<label for="tt-q-' . $k . '"><strong>' . self::h($name) . '</strong> <span>' . self::h($what) . '</span></label>'
+                . '<p class="tt-muted" id="tt-qd-' . $k . '">' . self::h($why) . '</p></div>';
+        }
+        $sel = function (string $name, int $v, string $label) {
+            $s = '<label for="tt-' . $name . '">' . self::h($label) . '</label> <select name="' . $name . '" id="tt-' . $name . '">';
+            for ($h = 0; $h < 24; $h++) $s .= '<option value="' . $h . '"' . ($h === $v ? ' selected' : '') . '>' . sprintf('%02d:00', $h) . '</option>';
+            return $s . '</select>';
+        };
+        // with no quiet hours the hour lists start from the nights preset, a sensible first pick for custom hours
+        $cq = $none ? TtPlan::PRESETS['nights'] : $q;
+        $o .= '<div class="tt-custom">' . $sel('from', $cq[0], 'Quiet from') . ' ' . $sel('to', $cq[1], 'to') . ' <span class="tt-muted">(used with Custom quiet hours)</span></div>';
+        $o .= '<p><button type="submit">Show plan</button> <span class="tt-muted">Quiet hours now: ' . self::h($none ? 'none' : $hh($q[0]) . '-' . $hh($q[1])) . '. The choice is kept in this browser only; Timetable changes nothing on the server, every change below is yours to make on the page named.</span></p>';
+        return $o . '</fieldset></form>';
+    }
+
+    private function planSummary(array $p): string
+    {
+        $sum = fn(array $a) => array_sum($a);
+        $n = count($p['moves']);
+        $wk = fn(int $sec) => round($sec / 3600 / (TtPlan::DAYS / 7), 1);
+        $none = TtPlan::noQuiet($p['quiet']);
+        $qw = $none ? 'none' : vsprintf('%02d:00-%02d:00', $p['quiet']);
+        $o = '<h3 class="tt-h">The plan <span class="tt-count">' . self::h($n ? "$n change" . ($n > 1 ? 's' : '') . ' suggested' : 'nothing to change') . '</span> <span class="tt-muted">Quiet hours: ' . self::h($qw) . '</span></h3>';
+        $o .= '<ul class="tt-psum">';
+        $o .= '<li>Times two jobs meet in the next 12 months: <strong>' . $sum($p['before']) . '</strong> now, <strong>' . $sum($p['after']) . '</strong> after the plan. <span class="tt-muted">A meeting is one day two jobs run at the same time in a way that matters (the same rules as the Findings).</span></li>';
+        if (!$none) $o .= '<li>Hours a week that jobs reading or writing the array disks run in your quiet hours: <strong>' . $wk($p['beforeQuiet']) . ' h</strong> now, <strong>' . $wk($p['afterQuiet']) . ' h</strong> after. <span class="tt-muted">An average over the year, ex. a monthly check of 14 hours counts about 3 hours a week.</span></li>';
+        return $o . '</ul>';
+    }
+
+    private function planMoves(array $m, array $p): string
+    {
+        if (!$p['moves'] && $p['noChange'] !== null) return '<p class="tt-ok"><strong>No change suggested.</strong> The moves tried would leave the jobs meeting no less than now (weighted cost ' . (int)$p['noChange']['before'] . ' now, ' . (int)$p['noChange']['after'] . ' with them), so keeping the times as they are is better. <span class="tt-muted">Weighted: a meeting that puts data at risk counts 100 speed meetings, one that stops containers 10; a plan is shown only when it is strictly better than now.</span></p>';
+        if (!$p['moves']) return '<p class="tt-ok"><strong>No change suggested.</strong> No move makes the schedule better for this choice: either nothing overlaps' . (TtPlan::noQuiet($p['quiet']) ? '' : ' and nothing heavy runs in the quiet hours') . ', or every other time would make another pair of jobs meet.</p>';
+        $o = count($p['moves']) > 1 ? '<p class="tt-muted">Make the changes in this order: with only the ones above it made, each one meets no job it does not meet now. Ex. a job that moves to a time another job leaves comes after that job\'s move.</p>' : '';
+        $o .= '<ol class="tt-plan">';
+        [$qf, $qt] = $p['quiet'];
+        $title = fn(string $id) => $m['byId'][$id]['title'] ?? $id;
+        foreach ($p['moves'] as $mv) {
+            $j = $m['byId'][$mv['id']];
+            $grp = count($mv['old']['ids']) > 1;
+            $name = $grp ? 'the parity check and its parts' : $j['title'];
+            $o .= '<li class="tt-pm tt-tier' . $mv['tier'] . '"><p class="tt-ptier">' . self::h(TtPlan::TIER_NAMES[$mv['tier']]) . '</p>';
+            $o .= '<p class="tt-ftitle"><span class="tt-sw tt-c-' . self::catOf($j) . '"></span>Move ' . self::h($name) . ' from ' . self::h(TtPlan::short($mv['old'], $j)) . ' to ' . self::h(TtPlan::short($mv['new'], $j)) . '</p>';
+            // why
+            $why = [];
+            if (isset($mv['quietFrom']) && $mv['quietFrom'] > 0) $why[] = 'it reads or writes the array disks for about ' . self::dur($mv['old']['dur']) . ', and at ' . TtPlan::short($mv['old'], $j) . ' that falls in your quiet hours (' . sprintf('%02d:00-%02d:00', $qf, $qt) . ')';
+            $freedCounts = [];
+            foreach ($mv['freed'] as $k) $freedCounts[$k] = $p['before'][$k] ?? 0;
+            foreach ($this->meetWords($m, $mv['id'], $freedCounts, null) as $w) $why[] = 'it meets ' . $w;
+            $o .= '<p><strong>Why:</strong> ' . self::h($why ? ucfirst(implode('; ', $why)) . '.' : 'it makes room for the other moves.') . '</p>';
+            $o .= $this->tradeoff($m, $p, $mv['id']);
+            // what it frees
+            $free = [];
+            if (isset($mv['quietFrom'])) {
+                $h = round(($mv['quietFrom'] - ($mv['quietTo'] ?? 0)) / 3600 / (TtPlan::DAYS / 7), 1);
+                if ($h > 0) $free[] = "$h h a week of your quiet hours";
+            }
+            $gone = array_filter($freedCounts, fn($n, $k) => !isset($p['after'][$k]), ARRAY_FILTER_USE_BOTH);
+            $fewer = array_diff_key($freedCounts, $gone);
+            if ($gone) $free[] = 'no more meetings with ' . implode(', ', $this->meetWords($m, $mv['id'], $gone, null, false));
+            if ($fewer) $free[] = 'fewer days with ' . implode(', ', $this->meetWords($m, $mv['id'], $fewer, null, false));
+            if ($free) $o .= '<p><strong>Frees:</strong> ' . self::h(implode('; ', $free)) . '.</p>';
+            // checked
+            $still = [];
+            foreach ($p['after'] as $k => $n) {
+                [, $a, $b] = explode('|', $k);
+                if ($a === $mv['id'] || $b === $mv['id']) $still[$k] = $n;
+            }
+            $o .= '<p class="tt-muted"><strong>Checked</strong> against the ' . (int)$p['others'] . ' other planned jobs over the next 12 months, with all the moves of this plan made: it meets no job it does not meet now, and no meeting that puts data or containers at risk happens on more days than now.'
+                . ($still ? self::h(' Still meets: ' . implode('; ', $this->meetWords($m, $mv['id'], $still, $p['before'])) . '.') : '') . '</p>';
+            if (!empty($mv['with'])) $o .= '<p><strong>Make it together with</strong> ' . self::h(implode(', ', array_map($title, $mv['with']))) . ': made before them, it meets a job that one of them moves away first.</p>';
+            if ($grp && $mv['new']['inc'] !== null && $mv['new']['inc']['dur'] < $mv['old']['inc']['dur']) {
+                $o .= '<p class="tt-muted">The parts get shorter (' . self::h(self::dur($mv['old']['inc']['dur']) . ' to ' . self::dur($mv['new']['inc']['dur'])) . ') to fit the hours that may be loud, so the check takes more days to finish.</p>';
+            }
+            if (!$grp && $j['category'] === 'parity' && ($mv['quietTo'] ?? 0) > 0) {
+                $o .= '<p class="tt-muted">The check takes about ' . self::h(self::dur($mv['old']['dur'])) . ', longer than the hours that may be loud; to keep it out of the quiet hours entirely, split it into parts: Parity Check Tuning ("Increment resume time" and "Increment pause time") or "Cumulative parity check" on the Parity Check page.</p>';
+            }
+            // where
+            $daysChanged = $mv['old']['parsed']['dom'] != $mv['new']['parsed']['dom'] || $mv['old']['parsed']['dow'] != $mv['new']['parsed']['dow'];
+            $o .= '<ul class="tt-where">';
+            foreach ($mv['old']['ids'] as $i => $id) {
+                $jj = $m['byId'][$id];
+                [$page, $field] = TtPlan::where($jj, $daysChanged);
+                $set = $i === 0 ? TtPlan::when(['parsed' => $mv['new']['parsed'], 'inc' => null, 'dur' => $mv['new']['dur'], 'guard' => $mv['new']['guard']], $jj) : TtPlan::when($mv['new'], $jj);
+                if ($i > 0) { $s0 = array_key_first($mv['new']['inc']['parsed']['hour']) * 60 + array_key_first($mv['new']['inc']['parsed']['min']); $e0 = ($s0 + intdiv($mv['new']['inc']['dur'], 60)) % 1440; $set = sprintf('resume %02d:%02d, pause %02d:%02d', intdiv($s0, 60), $s0 % 60, intdiv($e0, 60), $e0 % 60); }
+                $link = $this->link($jj, $page);
+                $o .= '<li><span class="tt-wl">Where:</span> ' . ($link !== '' ? $link : self::h($page)) . ', ' . self::h(preg_match('/^[A-Z][a-z]/', $field) ? lcfirst($field) : $field) . '. <span class="tt-wl">Set to:</span> ' . self::h($set) . '</li>';
+            }
+            $o .= '</ul></li>';
+        }
+        return $o . '</ol>';
+    }
+
+    /** The trade-off of one move: the meetings it adds against the ones it removes, from the plan's before and after
+     *  counts of the pairs this job is in. Speed meetings may rise when the move removes more weighted meetings. */
+    private function tradeoff(array $m, array $p, string $id): string
+    {
+        $add = []; $rem = [0, 0, 0, 0];
+        foreach (array_unique(array_merge(array_keys($p['before']), array_keys($p['after']))) as $k) {
+            [$rule, $a, $b] = explode('|', $k);
+            if ($a !== $id && $b !== $id) continue;
+            $d = ($p['after'][$k] ?? 0) - ($p['before'][$k] ?? 0);
+            if ($d > 0) $add[$k] = $p['after'][$k]; elseif ($d < 0) $rem[TtPlan::TIERS[$rule]] -= $d;
+        }
+        if (!$add) return '<p class="tt-muted"><strong>Trade-off:</strong> none, it adds no meeting with any job.</p>';
+        $gone = [];
+        foreach ([1 => 'that put data at risk', 2 => 'that stop containers', 3 => 'that slow the jobs'] as $t => $w) if ($rem[$t] > 0) $gone[] = $rem[$t] . ' meeting day' . ($rem[$t] > 1 ? 's' : '') . ' ' . $w;
+        return '<p><strong>Trade-off:</strong> it meets ' . self::h(implode('; ', $this->meetWords($m, $id, $add, $p['before']))) . ' (these only slow the jobs while they overlap)'
+            . ($gone ? ', and it removes ' . self::h(implode(', ', $gone)) . ', which count for more' : '') . '. <span class="tt-muted">A move is taken only when it removes more weighted meetings than it adds, or adds none and frees quiet hours.</span></p>';
+    }
+
+    /** Where the quiet hours and the meetings pulled apart, and which one won (always the meetings). */
+    private function planConflicts(array $m, array $p): string
+    {
+        if (empty($p['conflicts'])) return '';
+        $o = '<h3 class="tt-h">Quiet hours or fewer meetings</h3><p class="tt-muted">For these jobs the quiet hours and the meetings pulled apart. The meetings won: a move that makes jobs meet more often than they do now is not worth a quieter night. Ex. a check moved into the night that then meets the nightly library scans on 60 days instead of 36.</p><ul class="tt-later">';
+        foreach ($p['conflicts'] as $c) {
+            $j = $m['byId'][$c['id']];
+            $wk = fn(int $s) => round($s / 3600 / (TtPlan::DAYS / 7), 1);
+            $o .= '<li><strong>' . self::h($j['title']) . '</strong> stays at ' . self::h(TtPlan::short($p['origEnts'][$c['id']], $j)) . ': at ' . self::h(TtPlan::short($c['to'], $j)) . ' it would run ' . $wk($c['quietNow'] - $c['quietIf']) . ' h a week less in the quiet hours, but it would meet '
+                . self::h(implode('; ', $this->meetWords($m, $c['id'], $c['adds'], $c['was']))) . ' (weighted cost ' . ($c['cost'] > 0 ? '+' : '') . (int)$c['cost'] . ').</li>';
+        }
+        return $o . '</ul>';
+    }
+
+    /** Meetings of one job in words: the ones that put data or containers at risk one by one, the ones with app tasks
+     *  as one group ("6 app tasks (Plex ..., ...) on up to 24 days each"), so a list of library walks stays one line.
+     *  $counts: pair key => days; $was: counts before the plan, to say "as now" or "now N". */
+    private function meetWords(array $m, string $id, array $counts, ?array $was, bool $withWhy = true): array
+    {
+        $title = fn(string $x) => $m['byId'][$x]['title'] ?? $x;
+        $days = fn(int $n) => $n . ' day' . ($n === 1 ? '' : 's');
+        $out = []; $apps = [];
+        foreach ($counts as $k => $n) {
+            [$rule, $a, $b] = explode('|', $k);
+            $other = $a === $id ? $b : $a;
+            $now = $was === null ? '' : (($was[$k] ?? 0) === $n ? ', as now' : ', now ' . ($was[$k] ?? 0));
+            if ($rule === 'overlap-any' && ($m['byId'][$other]['category'] ?? '') === 'app') { $apps[$other] = [$n, $now]; continue; }
+            $out[] = $title($other) . ($withWhy || $was !== null ? ' on ' . $days($n) . ($was === null ? ' of the next 12 months' : $now) : '') . ($withWhy ? ': ' . self::ruleWords($rule) : '');
+        }
+        if ($apps) {
+            $max = max(array_column($apps, 0));
+            $same = count(array_unique(array_column($apps, 1))) === 1 ? reset($apps)[1] : '';
+            $names = implode(', ', array_map($title, array_keys($apps)));
+            $out[] = (count($apps) === 1 ? $names : count($apps) . " app tasks ($names)")
+                . ($withWhy || $was !== null ? ' on up to ' . $days($max) . (count($apps) > 1 ? ' each' : '') . ($was === null ? ' of the next 12 months' : $same) : '')
+                . ($withWhy ? ': ' . (count($apps) > 1 ? 'they read the media library on the same disks' : self::ruleWords('overlap-any')) : '');
+        }
+        return $out;
+    }
+
+    private static function ruleWords(string $rule): string
+    {
+        return [
+            'parity-parity' => 'two checks at once read the same disks at full speed',
+            'scrub-parity' => 'a scrub or balance during a parity check reads the same disks, so both take longer',
+            'pool-pool' => 'two scrubs or balances of the same disks at once (btrfs refuses a balance next to a scrub)',
+            'scrub-balance' => 'a scrub and a balance of the same pool at once',
+            'mover-parity' => 'the mover and the check both read and write the array disks and slow each other down',
+            'backup-parity' => 'the backup reads and writes array disks during the check, so the containers stay down longer',
+            'backup-mover' => 'the backup stops containers while the mover moves files of the same shares',
+            'containers-twice' => 'both stop or restart containers',
+            'app-stopped' => 'the backup has this app\'s container stopped during its task time',
+            'overlap-any' => 'both read or write the array disks',
+            'mover-mover' => 'two movers share the same disks',
+            'pool-mover' => 'the mover writes to the pool being scrubbed or balanced',
+            'pool-backup' => 'the backup reads or writes the pool being scrubbed or balanced',
+            'trim-parity' => 'TRIM can pause writes to the pool during the check',
+        ][$rule] ?? $rule;
+    }
+
+    private function planKept(array $m, array $p): string
+    {
+        $o = '';
+        $title = fn(string $id) => $m['byId'][$id]['title'] ?? $id;
+        if ($p['kept']) {
+            $o .= '<h3 class="tt-h">Stays where it is</h3><ul class="tt-later">';
+            foreach ($p['kept'] as $k) {
+                $j = $m['byId'][$k['id']];
+                $w = $j['schedule']['text'] ?? '';
+                if ($k['why'] === 'quiet' && TtPlan::noQuiet($p['quiet'])) $why = 'It wakes no array disk' . (isset($j['storage']) && is_array($j['storage']) ? ' (it uses ' . TtCollect::storageWords($j['storage']) . ')' : '') . '; with no quiet hours chosen it moves only when it meets another job.';
+                elseif ($k['why'] === 'quiet') $why = 'It wakes no array disk' . (isset($j['storage']) && is_array($j['storage']) ? ' (it uses ' . TtCollect::storageWords($j['storage']) . ')' : '') . ', so it is not heard' . (!empty($j['stops']) ? '; at night the containers it stops bother the fewest people.' : '.');
+                elseif ($k['why'] === 'threshold') $why = 'It starts often but moves files only above ' . (int)$j['threshold'] . ' % pool fill, so most runs touch no array disk; there is no single time to move it to.';
+                else $why = 'It has no single start time to move, or it is part of Unraid itself (ex. the daily system scripts).';
+                $o .= '<li><span class="tt-sw tt-c-' . self::catOf($j) . '"></span><strong>' . self::h($j['title']) . '</strong>, ' . self::h($w) . '. ' . self::h($why) . '</li>';
+            }
+            $o .= '</ul>';
+        }
+        $res = array_values(array_filter($p['residual'], fn($r) => $r['tier'] < 4 || $r['count'] > 0));
+        if ($res) {
+            $o .= '<h3 class="tt-h">Still overlapping after the plan</h3><p class="tt-muted">No time was found for these that does not make another pair meet, or no time fits them; they are left for you to judge.</p><ul class="tt-later">';
+            foreach ($res as $r) {
+                if (str_starts_with($r['key'], 'quiet|')) {
+                    $id = substr($r['key'], 6);
+                    $e = $p['ents'][$id] ?? null;
+                    // longer than the hours that may be loud: no start time fits it, whatever else runs
+                    $long = $e !== null && $e['inc'] === null && $p['work'][1] > 0 && $e['dur'] > $p['work'][1] * 60;
+                    $why = $long ? '; it takes about ' . self::dur($e['dur']) . ', longer than the ' . intdiv($p['work'][1], 60) . ' hours that may be loud, so no start time keeps it out of the quiet hours.'
+                        : (!empty($r['movable']) ? '; every time in the other hours would make it meet another job more often.' : '; it has no single start time to move.');
+                    $o .= '<li>' . self::h(TtPlan::TIER_NAMES[4]) . ': <strong>' . self::h($title($id)) . '</strong> still runs about ' . self::h((string)round($r['count'] / 3600 / (TtPlan::DAYS / 7), 1)) . ' h a week in the quiet hours'
+                        . self::h($why) . ($long && ($m['byId'][$id]['category'] ?? '') === 'parity' ? ' <span class="tt-muted">To keep it out of the quiet hours entirely, split it into parts: Parity Check Tuning ("Increment resume time" and "Increment pause time") or "Cumulative parity check" on the Parity Check page.</span>' : '') . '</li>';
+                    continue;
+                }
+                [$rule, $a, $b] = explode('|', $r['key']);
+                $was = (int)($p['before'][$r['key']] ?? 0);
+                $o .= '<li>' . self::h(TtPlan::TIER_NAMES[$r['tier']]) . ': <strong>' . self::h($title($a)) . '</strong> and <strong>' . self::h($title($b)) . '</strong> on ' . (int)$r['count'] . ' day' . ($r['count'] === 1 ? '' : 's') . ' of the next 12 months' . ($was !== (int)$r['count'] ? " (now $was)" : ' (as now)') . ': ' . self::h(self::ruleWords($rule)) . '.'
+                    . ($rule === 'scrub-parity' ? ' <span class="tt-muted">Ex. a weekly scrub meets a monthly check in the months the check day falls on the scrub\'s weekday; a monthly scrub on a day far from the check avoids it.</span>' : '') . '</li>';
+            }
+            $o .= '</ul>';
+        }
+        return $o;
+    }
+
+    /** Now and after the plan, the 7 days from today, one pair of rows per moved job; quiet hours shaded. */
+    private function planWeek(array $m, array $p): string
+    {
+        [$ws] = $m['days'][0]; $we = $m['days'][6][1];
+        $len = $we - $ws;
+        $pct = fn(int $t) => round(max(0, min($len, $t - $ws)) / $len * 100, 3);
+        $ids = array_map(fn($mv) => $mv['id'], $p['moves']);
+        foreach ($p['ents'] as $id => $_) if (!in_array($id, $ids, true) && TtAnalyse::heavy($m['byId'][$id]) && count($ids) < 14) $ids[] = $id;
+        // jobs that do not run in these 7 days, before or after, are named under the chart instead of drawn as empty rows
+        $inWeek = fn(array $wins) => (bool)array_filter($wins, fn($w) => $w[1] > $ws && $w[0] < $we);
+        $away = array_values(array_filter($ids, fn($id) => !$inWeek($p['origWins'][$id] ?? []) && !$inWeek($p['wins'][$id] ?? [])));
+        $ids = array_values(array_diff($ids, $away));
+        if (!$ids && !$away) return '';
+        [$qf, $qt] = $p['quiet'];
+        $none = TtPlan::noQuiet($p['quiet']);
+        $shade = '';
+        for ($d = $none ? 7 : -1; $d < 7; $d++) {
+            $s = mktime($qf, 0, 0, (int)date('n', $ws), (int)date('j', $ws) + $d, (int)date('Y', $ws));
+            $e = mktime($qt, 0, 0, (int)date('n', $ws), (int)date('j', $ws) + $d + ($qt <= $qf ? 1 : 0), (int)date('Y', $ws));
+            if ($e <= $ws || $s >= $we) continue;
+            $shade .= '<span class="tt-quiet" style="left:' . $pct($s) . '%;width:' . ($pct($e) - $pct($s)) . '%"></span>';
+        }
+        $o = '<h3 class="tt-h">The week before and after</h3><p class="tt-muted">The 7 days from today. ' . ($none ? '' : 'Shaded: your quiet hours. ') . 'For each job, the upper row is now (hatched) and the lower row is after the plan (solid). '
+            . ($none ? 'Ex. a bar that no longer lines up with another job\'s bar is a job that no longer meets it.' : 'Ex. a bar that leaves the shaded part is a job no longer heard at night.') . '</p>';
+        $o .= '<div class="tt-scroll" tabindex="0" role="region" aria-label="Week before and after the plan, scrolls sideways"><div class="tt-mw"><div class="tt-lab"></div><div class="tt-mwaxis" aria-hidden="true">';
+        foreach ($m['days'] as $i => [$s, $e]) $o .= '<span style="left:' . $pct($s) . '%">' . self::h(date('D j', $s)) . '</span>';
+        $o .= '</div>';
+        $moved = array_flip(array_map(fn($mv) => $mv['id'], $p['moves']));
+        foreach ($ids as $id) {
+            $j = $m['byId'][$id];
+            foreach (['now' => $p['origWins'][$id] ?? [], 'plan' => $p['wins'][$id] ?? []] as $row => $wins) {
+                $in = array_values(array_filter($wins, fn($w) => $w[1] > $ws && $w[0] < $we));
+                $words = $in ? implode('; ', array_map(fn($w) => date('D H:i', $w[0]) . '-' . date('H:i', $w[1]), array_slice($in, 0, 8))) . (count($in) > 8 ? '; and ' . (count($in) - 8) . ' more' : '') : 'no run in these 7 days';
+                $label = $row === 'now' ? $j['title'] : (isset($moved[$id]) ? 'after the plan' : 'after the plan (not moved)');
+                $o .= '<div class="tt-lab' . ($row === 'plan' ? ' tt-mwsub' : '') . '" title="' . self::h($j['title']) . '">' . ($row === 'now' ? '<span class="tt-sw tt-c-' . self::catOf($j) . '"></span>' : '') . self::h($label) . '</div>';
+                $o .= '<div class="tt-mwtrack" role="img" aria-label="' . self::h($j['title'] . ', ' . ($row === 'now' ? 'now' : 'after the plan') . ': ' . $words) . '">' . $shade;
+                foreach ($in as [$s, $e]) $o .= '<span class="tt-bar tt-c-' . self::catOf($j) . ($row === 'now' ? ' tt-est' : ' tt-known') . '" style="left:' . $pct($s) . '%;width:' . max(0.35, $pct($e) - $pct($s)) . '%"></span>';
+                $o .= '</div>';
+            }
+        }
+        $o .= '</div></div>';
+        if ($away) {
+            $mvBy = [];
+            foreach ($p['moves'] as $mv) $mvBy[$mv['id']] = $mv;
+            $o .= '<p class="tt-muted">Not in these 7 days: ' . self::h(implode('; ', array_map(function ($id) use ($m, $mvBy) {
+                $j = $m['byId'][$id];
+                return $j['title'] . (isset($mvBy[$id]) ? ', ' . TtPlan::short($mvBy[$id]['old'], $j) . ' now, ' . TtPlan::short($mvBy[$id]['new'], $j) . ' after the plan' : '');
+            }, $away))) . '.</p>';
+        }
+        return $o;
+    }
+
+    private function planBlind(array $m): string
+    {
+        $o = '<h3 class="tt-h">Not seen by Timetable</h3><ul class="tt-later">';
+        foreach ($m['context']['appNotes'] ?? [] as $n) $o .= '<li>' . self::h($n) . '</li>';
+        $o .= '<li>' . self::h('Sonarr and Radarr refresh every series or movie on their own timer (every 12 or 24 hours, counted from when the app started), which no file states; the nightscan add-on puts that rescan at a set time.') . '</li>';
+        $o .= '<li>' . self::h('Jobs inside a container that keeps its schedule in a database, ex. Emby\'s scheduled tasks and Plex tasks outside the maintenance window.') . '</li>';
+        return $o . '</ul>';
     }
 
     /** Jobs that are not on the clock: array start/stop and boot events, and programs with their own timer. */

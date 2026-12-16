@@ -1,0 +1,4 @@
+# Generated parity check schedule:
+30 16 * * * /usr/local/emhttp/webGui/scripts/parity_control pause &> /dev/null
+30 0 * * * /usr/local/emhttp/webGui/scripts/parity_control resume &> /dev/null
+30 0 7 * * /usr/local/sbin/mdcmd check NOCORRECT &> /dev/null

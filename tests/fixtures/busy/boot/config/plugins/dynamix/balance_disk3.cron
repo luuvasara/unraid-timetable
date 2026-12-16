@@ -1,0 +1,2 @@
+# Generated btrfs balance disk3 schedule:
+0 3 18 * * /usr/local/emhttp/plugins/dynamix/scripts/btrfs_balance start /mnt/disk3 -dusage=50 &> /dev/null

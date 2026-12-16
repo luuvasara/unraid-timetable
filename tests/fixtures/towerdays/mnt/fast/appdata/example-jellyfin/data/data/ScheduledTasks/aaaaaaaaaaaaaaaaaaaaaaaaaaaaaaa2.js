@@ -1,0 +1,1 @@
+{"StartTimeUtc":"2026-12-01T01:00:00Z","EndTimeUtc":"2026-12-01T01:40:00Z","Status":"Completed","Name":"Generate Trickplay Images","Key":"RefreshTrickplayImages","Id":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa2"}

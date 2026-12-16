@@ -46,7 +46,61 @@
       }
     }
   }
-  // Settings > Scheduler opens the tab remembered in the cookie "one"; set it to the job's tab (core does the same)
+  // Plan tab: the quiet-hours choice is kept in this browser (localStorage) and sent as GET values; the server only
+  // renders with them. A page opened without them gets the stored choice. Nothing is saved on the server.
+  var pref = document.getElementById('tt-pref');
+  if (pref && !pref.dataset.ttStarted) {
+    pref.dataset.ttStarted = '1';
+    var KEY = 'unraid-timetable.plan';
+    var params = new URLSearchParams(window.location.search);
+    var store = function (v) { try { window.localStorage.setItem(KEY, v); } catch (err) { /* storage off: the choice lasts for this page only */ } };
+    var read = function () { try { return window.localStorage.getItem(KEY); } catch (err) { return null; } };
+    var syncCustom = function () {
+      var custom = pref.querySelector('input[name="quiet"][value="custom"]');
+      var sels = pref.querySelectorAll('.tt-custom select');
+      for (var i = 0; i < sels.length; i++) sels[i].disabled = !(custom && custom.checked);
+    };
+    if (params.has('quiet')) {
+      var q = params.get('quiet');
+      store(q === 'custom' ? 'custom:' + params.get('from') + '-' + params.get('to') : q);
+    } else {
+      var saved = read();
+      // "none" (no quiet hours) is what the server shows when nothing is chosen, so it needs no reload
+      var m = saved ? saved.match(/^(none|nights|days|custom:(\d{1,2})-(\d{1,2}))$/) : null;
+      if (m && saved !== 'none') {
+        // reload with the stored choice only once the Plan tab is shown, so opening the other tabs costs no reload
+        var go = function () {
+          params.set('quiet', m[2] !== undefined ? 'custom' : saved);
+          if (m[2] !== undefined) { params.set('from', m[2]); params.set('to', m[3]); }
+          window.location.replace(window.location.pathname + '?' + params.toString() + window.location.hash);
+        };
+        if (!('IntersectionObserver' in window)) go();
+        else new IntersectionObserver(function (en, ob) { if (en[0].isIntersecting) { ob.disconnect(); go(); } }).observe(pref);
+      }
+    }
+    syncCustom();
+    // Unraid adds its csrf_token field to every form; a GET form would put that token in the address bar and the
+    // browser history, so the address is built from the three plan fields only
+    var show = function () {
+      var q = pref.querySelector('input[name="quiet"]:checked');
+      var p = new URLSearchParams(window.location.search);
+      p.delete('csrf_token');
+      p.set('quiet', q ? q.value : 'none');
+      p.delete('from'); p.delete('to');
+      if (q && q.value === 'custom') { p.set('from', pref.querySelector('select[name="from"]').value); p.set('to', pref.querySelector('select[name="to"]').value); }
+      window.location.assign(window.location.pathname + '?' + p.toString() + window.location.hash);
+    };
+    pref.addEventListener('submit', function (e) { e.preventDefault(); show(); });
+    pref.addEventListener('change', function (e) {
+      syncCustom();
+      // a preset shows its plan at once; custom hours wait for the button, so both hours can be picked first
+      if (e.target.name === 'quiet' && e.target.value !== 'custom') show();
+    });
+  }
+  // Settings > Scheduler opens the tab remembered in the cookie "one"; set it to the job's tab (core does the same).
+  // The script is loaded by two tabs of one page: hook the click once.
+  if (document.documentElement.dataset.ttGo) return;
+  document.documentElement.dataset.ttGo = '1';
   document.addEventListener('click', function (e) {
     var a = e.target.closest && e.target.closest('.tt a.tt-go[data-tab]');
     if (!a) return;

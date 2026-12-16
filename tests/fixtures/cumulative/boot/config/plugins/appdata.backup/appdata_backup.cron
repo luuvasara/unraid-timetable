@@ -1,0 +1,2 @@
+# Appdata.Backup cron settings
+30 4 * * * php /usr/local/emhttp/plugins/appdata.backup/scripts/backup.php > /dev/null

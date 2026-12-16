@@ -1,0 +1,8 @@
+2025 Jan 14 09:41:10|119460|133.9 MB/s|0|0|check P Q|15625879500|119460|1|Scheduled Non-Correcting Parity-Check
+2025 Feb 11 08:05:40|48900|327.2 MB/s|-4|0|check P Q|15625879500|48900|1|Scheduled Non-Correcting Parity-Check
+2025 Mar 22 21:02:35|118200|135.4 MB/s|0|0|check P Q|15625879500|120100|2|Automatic Correcting Parity-Check
+2025 Jun 12 08:58:20|114480|139.8 MB/s|0|0|check P Q|15625879500|114600|2|Scheduled Non-Correcting Parity-Check
+2026 Jan 12 08:20:45|112020|142.8 MB/s|0|0|check P Q|15625879500|112500|3|Scheduled Non-Correcting Parity-Check
+2026 Apr 25 11:47:30|165120|145.4 MB/s|0|0|recon P|23437770700|165840|3|Parity Sync/Data Rebuild
+2026 Apr 29 18:20:05|170880|140.5 MB/s|0|0|recon Q|23437770700|171600|3|Parity Sync/Data Rebuild
+2026 Dec  9 12:30:00|158400|151.5 MB/s|0|0|check P Q|23437770700|216000|3|Scheduled Non-Correcting Parity-Check

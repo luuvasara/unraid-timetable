@@ -1,0 +1,4 @@
+{"destination":"/mnt/remotes/BACKUPHOST_backups/appdata","backupMethod":"oneAfterTheOther","allowedSources":"/mnt/user/appdata\r\n/mnt/fast/appdata",
+ "defaults":{"skip":"no","dontStop":"no"},
+ "containerOrder":["plex","example-jellyfin","example-sonarr","example-radarr","bazarr","example-emby","tracker","dashboard"],
+ "containerSettings":{"plex":{},"example-jellyfin":{},"example-sonarr":{},"example-radarr":{},"bazarr":{},"example-emby":{},"tracker":{},"dashboard":{"dontStop":"yes"}}}

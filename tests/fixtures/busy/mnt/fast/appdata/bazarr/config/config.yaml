@@ -1,0 +1,16 @@
+general:
+  use_sonarr: true
+  use_radarr: true
+  flask_secret_key: FIXTURE-SECRET-4
+auth:
+  apikey: FIXTURE-SECRET-5
+sonarr:
+  apikey: FIXTURE-SECRET-6
+  full_update: Daily
+  full_update_day: 6
+  full_update_hour: 2
+radarr:
+  apikey: FIXTURE-SECRET-7
+  full_update: Weekly
+  full_update_day: 0
+  full_update_hour: 6

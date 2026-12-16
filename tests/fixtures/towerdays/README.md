@@ -1,0 +1,1 @@
+Example data of a server with a monthly parity check in parts 00:30-16:30, a 14 hour Plex maintenance window, nightscans, Bazarr and Jellyfin tasks, where quiet days made the plan of 2026.12.11a worse. Names and values are example data.

@@ -1,0 +1,156 @@
+[
+ {
+  "Id": "0000000000000000000000000000000000000000000000000000000000000000",
+  "Names": [
+   "/plex"
+  ],
+  "Image": "plexinc/pms-docker",
+  "State": "running",
+  "Status": "Up 2 days",
+  "Labels": {
+   "net.unraid.docker.managed": "dockerman"
+  },
+  "Mounts": [
+   {
+    "Type": "bind",
+    "Source": "/mnt/user/appdata/plex",
+    "Destination": "/config",
+    "Mode": "rw",
+    "RW": true,
+    "Propagation": "rprivate"
+   }
+  ]
+ },
+ {
+  "Id": "0000000000000000000000000000000000000000000000000000000000000000",
+  "Names": [
+   "/bazarr"
+  ],
+  "Image": "lscr.io/linuxserver/bazarr:latest",
+  "State": "running",
+  "Status": "Up 2 days",
+  "Labels": {
+   "net.unraid.docker.managed": "dockerman"
+  },
+  "Mounts": [
+   {
+    "Type": "bind",
+    "Source": "/mnt/user/appdata/bazarr",
+    "Destination": "/config",
+    "Mode": "rw",
+    "RW": true,
+    "Propagation": "rprivate"
+   }
+  ]
+ },
+ {
+  "Id": "0000000000000000000000000000000000000000000000000000000000000000",
+  "Names": [
+   "/example-emby"
+  ],
+  "Image": "emby/embyserver",
+  "State": "running",
+  "Status": "Up 2 days",
+  "Labels": {
+   "net.unraid.docker.managed": "dockerman"
+  },
+  "Mounts": [
+   {
+    "Type": "bind",
+    "Source": "/mnt/user/appdata/example-emby",
+    "Destination": "/config",
+    "Mode": "rw",
+    "RW": true,
+    "Propagation": "rprivate"
+   }
+  ]
+ },
+ {
+  "Id": "0000000000000000000000000000000000000000000000000000000000000000",
+  "Names": [
+   "/example-jellyfin"
+  ],
+  "Image": "binhex/arch-jellyfin",
+  "State": "running",
+  "Status": "Up 2 days",
+  "Labels": {
+   "net.unraid.docker.managed": "dockerman"
+  },
+  "Mounts": [
+   {
+    "Type": "bind",
+    "Source": "/mnt/user/appdata/example-jellyfin",
+    "Destination": "/config",
+    "Mode": "rw",
+    "RW": true,
+    "Propagation": "rprivate"
+   }
+  ]
+ },
+ {
+  "Id": "0000000000000000000000000000000000000000000000000000000000000000",
+  "Names": [
+   "/example-radarr"
+  ],
+  "Image": "binhex/arch-radarr",
+  "State": "running",
+  "Status": "Up 2 days",
+  "Labels": {
+   "net.unraid.docker.managed": "dockerman"
+  },
+  "Mounts": [
+   {
+    "Type": "bind",
+    "Source": "/mnt/user/appdata/example-radarr",
+    "Destination": "/config",
+    "Mode": "rw",
+    "RW": true,
+    "Propagation": "rprivate"
+   }
+  ]
+ },
+ {
+  "Id": "0000000000000000000000000000000000000000000000000000000000000000",
+  "Names": [
+   "/example-sonarr"
+  ],
+  "Image": "binhex/arch-sonarr",
+  "State": "running",
+  "Status": "Up 2 days",
+  "Labels": {
+   "net.unraid.docker.managed": "dockerman"
+  },
+  "Mounts": [
+   {
+    "Type": "bind",
+    "Source": "/mnt/user/appdata/example-sonarr",
+    "Destination": "/config",
+    "Mode": "rw",
+    "RW": true,
+    "Propagation": "rprivate"
+   }
+  ]
+ },
+ {
+  "Id": "0000000000000000000000000000000000000000000000000000000000000000",
+  "Names": [
+   "/jellyfin-old"
+  ],
+  "Image": "jellyfin/jellyfin",
+  "State": "running",
+  "Status": "Up 2 days",
+  "Labels": {
+   "net.unraid.docker.managed": "dockerman"
+  },
+  "Mounts": [
+   {
+    "Type": "bind",
+    "Source": "/mnt/user/archive/jellyfin-old",
+    "Destination": "/config",
+    "Mode": "rw",
+    "RW": true,
+    "Propagation": "rprivate"
+   }
+  ]
+ }
+]

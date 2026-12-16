@@ -71,5 +71,25 @@ foreach ($m['jobs'] as $j) if (isset($j['description'])) ok(mb_strlen($j['descri
 $ab = array_values(array_filter($m['jobs'], fn($j) => $j['category'] === 'backup'))[0] ?? null;
 ok($ab && is_array($ab['stops'] ?? null) && in_array('<script>alert(4)</script>', $ab['stops'], true) && !in_array('bad', $ab['stops'], true), 'container entries of the wrong type are ignored, good ones kept', $ab['stops'] ?? null);
 ok(count(array_filter($m['jobs'], fn($j) => ($j['schedule']['type'] ?? '') === 'event')) === 0, 'User Scripts entries of the wrong type are ignored');
+// many heavy jobs on one schedule: every pair overlaps on every run. Ten jobs of an hour every half hour give 35 days of
+// runs that 2026.12.11b kept as one list of all pairs (66 MB here, 600 MB for thirty jobs); the counts and summaries
+// that replace it stay small, and the warnings are the same (same 55, checked against 2026.12.11b's output).
+$many = [];
+for ($i = 0; $i < 10; $i++) $many[] = ['id' => "j$i", 'title' => "job $i", 'owner' => 't', 'category' => $i % 3 ? 'other' : 'backup',
+    'schedule' => ['type' => 'cron', 'expr' => '*/30 * * * *'], 'impact' => ['array_io'], 'duration' => ['sec' => 3600, 'basis' => 'default']];
+TtAnalyse::prepare($many);
+gc_collect_cycles(); memory_reset_peak_usage(); $m0 = memory_get_usage();
+$mw = TtAnalyse::warnings($many, strtotime('2026-11-09 00:00'), 35);
+$grow = (memory_get_peak_usage() - $m0) / 1048576;
+ok(count($mw) === 55 && $grow < 24, 'ten heavy jobs on one schedule: 55 warnings in bounded memory', ['warnings' => count($mw), 'MB' => round($grow, 1)]);
+$byMany = array_column($many, null, 'id');
+$mwin = TtAnalyse::windows($many, strtotime('2026-11-09 00:00'), strtotime('2026-11-16 00:00'));
+memory_reset_peak_usage(); $m0 = memory_get_usage();
+$bands = (new ReflectionMethod('TtView', 'bands'))->invoke(null, $mwin, $byMany);
+$grow = (memory_get_peak_usage() - $m0) / 1048576;
+$pairs = array_sum(array_column($bands, 5));
+ok(max(array_map(fn($b) => count($b[4]), $bands)) <= TtView::BAND_PAIRS && $pairs > 20 * count($bands) && $grow < 8,
+   'the week chart keeps one band per span and names at most 3 of its pairs', ['bands' => count($bands), 'pairs' => $pairs, 'MB' => round($grow, 1)]);
+
 echo ($fail ? "FAIL $fail of $n" : "ok   hostile: $n checks") . "\n";
 exit($fail ? 1 : 0);

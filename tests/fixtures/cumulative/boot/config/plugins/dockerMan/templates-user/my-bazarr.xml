@@ -1,0 +1,8 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>bazarr</Name>
+  <Repository>lscr.io/linuxserver/bazarr</Repository>
+  <Config Name="Config" Target="/config" Default="/mnt/user/appdata/bazarr" Mode="rw" Type="Path" Display="advanced">/mnt/user/appdata/bazarr</Config>
+  <Config Name="Media" Target="/media" Default="" Mode="rw" Type="Path" Display="always">/mnt/user/media/</Config>
+  
+</Container>

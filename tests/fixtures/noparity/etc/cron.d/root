@@ -1,0 +1,10 @@
+# Generated system monitoring schedule:
+*/1 * * * * /usr/local/emhttp/plugins/dynamix/scripts/monitor &> /dev/null
+
+# Generated parity check schedule:
+0 2 12 * * /usr/local/sbin/mdcmd check NOCORRECT &> /dev/null
+# Generated schedule for forced move:
+0 18 * * 3 /usr/local/emhttp/plugins/ca.mover.tuning/mover.php force start |& logger -t move
+
+# Generated schedule for Mover Tuning move:
+47 */2 * * * /usr/local/emhttp/plugins/ca.mover.tuning/mover start |& logger -t move

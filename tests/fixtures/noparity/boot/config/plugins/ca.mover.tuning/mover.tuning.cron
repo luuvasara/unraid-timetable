@@ -1,0 +1,5 @@
+# Generated schedule for forced move:
+0 18 * * 3 /usr/local/emhttp/plugins/ca.mover.tuning/mover.php force start |& logger -t move
+
+# Generated schedule for Mover Tuning move:
+47 */2 * * * /usr/local/emhttp/plugins/ca.mover.tuning/mover start |& logger -t move

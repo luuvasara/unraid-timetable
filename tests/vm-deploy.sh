@@ -11,4 +11,5 @@ PKG=$HERE/packages/$NAME-$VER-x86_64-1.txz
 ssh -p "$PORT" "$DEST" "mkdir -p /boot/config/plugins/$NAME"
 scp -q -P "$PORT" "$PKG" "$DEST:/boot/config/plugins/$NAME/"
 scp -q -P "$PORT" "$HERE/$NAME.plg" "$DEST:/tmp/$NAME.plg"
-ssh -p "$PORT" "$DEST" "plugin install /tmp/$NAME.plg 2>&1 | tail -n 25"
+# pipefail on the server side too: the local one does not reach the remote shell, where the status would be tail's
+ssh -p "$PORT" "$DEST" "bash -o pipefail -c 'plugin install /tmp/$NAME.plg 2>&1 | tail -n 25'"

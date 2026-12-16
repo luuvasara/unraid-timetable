@@ -1,0 +1,8 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>example-jellyfin</Name>
+  <Repository>binhex/arch-jellyfin</Repository>
+  <Config Name="Config" Target="/config" Default="/mnt/user/appdata/example-jellyfin" Mode="rw" Type="Path" Display="advanced">/mnt/user/appdata/example-jellyfin</Config>
+  <Config Name="Media" Target="/media" Default="" Mode="rw" Type="Path" Display="always">/mnt/user/media/</Config>
+  
+</Container>

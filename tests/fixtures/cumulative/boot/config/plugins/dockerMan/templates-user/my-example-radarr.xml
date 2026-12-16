@@ -1,0 +1,8 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>example-radarr</Name>
+  <Repository>binhex/arch-radarr</Repository>
+  <Config Name="Config" Target="/config" Default="/mnt/user/appdata/example-radarr" Mode="rw" Type="Path" Display="advanced">/mnt/user/appdata/example-radarr</Config>
+  <Config Name="Media" Target="/media" Default="" Mode="rw" Type="Path" Display="always">/mnt/user/media/</Config>
+  <Config Name="nightscan time" Target="NIGHTSCAN_TIME" Default="" Mode="" Type="Variable" Display="always">03:30</Config><Config Name="nightscan days" Target="NIGHTSCAN_DAYS" Default="" Mode="" Type="Variable" Display="always">mon,wed,fri</Config>
+</Container>

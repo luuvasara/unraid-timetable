@@ -23,14 +23,29 @@ ok(array_keys($p['min']) === [0, 15, 30, 45], 'step minutes', array_keys($p['min
 ok(array_keys($p['hour']) === [2, 3, 4], 'hour range');
 ok(array_keys($p['dow']) === [1, 2, 3, 4, 5], 'dow names');
 $p = TtCron::parse('5/20 0 1,15 jan,jul 7');
-ok(array_keys($p['min']) === [5, 25, 45], '"5/20" runs from 5 to the end', array_keys($p['min']));
+// dcron 4.5 reads a single value with a step as that value alone (Unraid 7.4.1's crond ran "5/10 * * * *" at minute 5 only)
+ok(array_keys($p['min']) === [5], '"5/20" is minute 5 only, as dcron reads it', array_keys($p['min']));
 ok(array_keys($p['dow']) === [0], 'dow 7 is Sunday');
 ok(array_keys($p['mon']) === [1, 7], 'month names');
-foreach (['* * * *', '60 * * * *', '* 24 * * *', '* * 0 * *', '* * * 13 *', '* * * * 8', '5-1 * * * *', '*/0 * * * *', 'a * * * *', '1,,2 * * * *'] as $bad) {
+foreach (['* * * *', '60 * * * *', '* 24 * * *', '* * 0 * *', '* * * 13 *', '* * * * 8', '*/0 * * * *', 'a * * * *', '1,,2 * * * *'] as $bad) {
     $e = null;
     try { TtCron::parse($bad); } catch (InvalidArgumentException $x) { $e = $x->getMessage(); }
     ok($e !== null, "rejects \"$bad\"");
 }
+
+// ranges that wrap past the end, as Unraid 7.4.1's crond ran them (differential run, research notes 2026-12-11)
+$fields = fn(string $e, string $k) => array_keys(TtCron::parse($e)[$k]);
+ok($fields('0 23-7/2 * * *', 'hour') === [1, 3, 5, 7, 23], '"23-7/2" wraps: 23, 1, 3, 5, 7', $fields('0 23-7/2 * * *', 'hour'));
+ok($fields('0 22-2 * * *', 'hour') === [0, 1, 2, 22, 23], '"22-2" wraps', $fields('0 22-2 * * *', 'hour'));
+ok($fields('0 20-4/3 * * *', 'hour') === [2, 20, 23], 'the step counts on through the wrap: "20-4/3" is 20, 23, 2', $fields('0 20-4/3 * * *', 'hour'));
+ok($fields('50-10/5 3 * * *', 'min') === [0, 5, 10, 50, 55], 'minutes wrap too', $fields('50-10/5 3 * * *', 'min'));
+// a step that does not divide the wrap tells stepping by position from stepping by value: the same crond ran 50-10/7 at
+// :50 :57 :04, 22-3/5 at 22 and 03, 20-2/4 at 20 and 00 (by value it would be :01 :08, 02, 00 and 04)
+ok($fields('50-10/7 * * * *', 'min') === [4, 50, 57], 'the step counts on through the wrap (minutes)', $fields('50-10/7 * * * *', 'min'));
+ok($fields('0 22-3/5 * * *', 'hour') === [3, 22] && $fields('0 20-2/4 * * *', 'hour') === [0, 20], 'the step counts on through the wrap (hours)', [$fields('0 22-3/5 * * *', 'hour'), $fields('0 20-2/4 * * *', 'hour')]);
+ok($fields('0 5/10 * * *', 'hour') === [5], '"5/10" in the hour field is hour 5 only', $fields('0 5/10 * * *', 'hour'));
+ok($fields('0 1-5 * * *', 'hour') === [1, 2, 3, 4, 5], 'a plain range is unchanged');
+ok($fields('5-30/10 * * * *', 'min') === [5, 15, 25] && $fields('*/20 * * * *', 'min') === [0, 20, 40], 'stepped ranges and */n unchanged');
 
 // --- lines ---
 $l = TtCron::splitLine('40 3 * * * /usr/local/sbin/mover start > /dev/null 2> >(logger -t move)');
@@ -38,8 +53,12 @@ ok($l['expr'] === '40 3 * * *' && str_starts_with($l['command'], '/usr/local/sbi
 ok(TtCron::splitLine('# Generated mover schedule:') === null, 'comment skipped');
 ok(TtCron::splitLine('MAILTO=""') === null, 'variable skipped');
 ok(TtCron::splitLine('   ') === null, 'blank skipped');
-$l = TtCron::splitLine('@daily /usr/local/bin/x');
-ok($l['expr'] === '0 0 * * *' && $l['macro'] === '@daily', '@daily', $l);
+// keywords, as Unraid 7.4.1's crond took them: counted from the last run, refused without ID=, @midnight and @annually unknown
+$l = TtCron::splitLine('@daily ID=report /usr/local/bin/x');
+ok($l['expr'] === '@daily' && $l['macro'] === '@daily' && $l['every'] === 86400 && $l['id'] === 'report' && $l['command'] === '/usr/local/bin/x' && !isset($l['error']), '@daily with a name is a 24-hour period, not 00:00', $l);
+ok(isset(TtCron::splitLine('@daily /usr/local/bin/x')['error']), '@daily without a name is refused');
+foreach (['@midnight', '@annually'] as $k) ok(isset(TtCron::splitLine("$k ID=a /x")['error']), "$k is not a keyword of this cron");
+ok(TtCron::splitLine('@hourly ID=h /x')['every'] === 3600 && TtCron::splitLine('@weekly ID=w /x')['every'] === 604800 && TtCron::splitLine('@noauto ID=n /x')['every'] === 0, 'hourly, weekly, noauto periods');
 $l = TtCron::splitLine('@reboot /usr/local/bin/x');
 ok($l['expr'] === '@reboot', '@reboot is an event');
 $l = TtCron::splitLine('*/5 * * * * root /usr/bin/php x.php', true);
@@ -53,8 +72,18 @@ $r = TtCron::expand(TtCron::parse('40 3 * * *'), $from, $from + 7 * 86400);
 ok(count($r) === 7 && date('H:i', $r[0]) === '03:40', 'daily x7', hm($r));
 $r = TtCron::expand(TtCron::parse('0 0 1 * *'), t('2026-11-09'), t('2027-02-01'));
 ok(hm($r) === ['2026-12-01 00:00', '2027-01-01 00:00'], 'monthly on the 1st', hm($r));
-$r = TtCron::expand(TtCron::parse('0 12 14 * 5'), t('2026-11-01'), t('2026-12-01'));
-ok(count($r) === 5 && in_array('2026-11-14 12:00', hm($r), true), 'dom OR dow when both are set (14th or Fridays)', hm($r));
+// both day fields set: Unraid 7.4.1's crond ran none of these in 62 days (2026-11-01 to 2027-01-01), the controls ran
+foreach (['0 12 14 * 5', '0 3 1 * mon', '0 3 1,3 * mon,fri', '0 3 5 * mon', '0 3 1-7 * sun', '0 3 8-14 * 6'] as $e) {
+    $r = TtCron::expand(TtCron::parse($e), t('2026-11-01'), t('2027-01-01'));
+    ok($r === [], "both day fields set never runs: $e", hm($r));
+}
+ok(str_starts_with(TtCron::describe(TtCron::parse('0 3 1 * mon')), 'never: it sets both a day of the month (1) and a weekday (Mondays)'), 'both day fields set: the words say never', TtCron::describe(TtCron::parse('0 3 1 * mon')));
+ok(count(TtCron::expand(TtCron::parse('0 3 1 * *'), t('2026-11-01'), t('2027-01-01'))) === 2 && count(TtCron::expand(TtCron::parse('0 3 * * mon'), t('2026-11-01'), t('2027-01-01'))) === 9, 'one day field set still runs (controls)');
+// wraps in the day fields, as the same crond ran them
+ok(hm(TtCron::expand(TtCron::parse('0 3 28-3 * *'), t('2026-11-01'), t('2026-12-01'))) === ['2026-11-01 03:00', '2026-11-02 03:00', '2026-11-03 03:00', '2026-11-28 03:00', '2026-11-29 03:00', '2026-11-30 03:00'], 'day of month 28-3 wraps', null);
+foreach (['fri-mon', '5-1'] as $e) ok(array_map(fn($x) => date('D', $x), TtCron::expand(TtCron::parse("0 3 * * $e"), t('2026-11-02'), t('2026-11-09'))) === ['Mon', 'Fri', 'Sat', 'Sun'], "weekday $e wraps to Friday through Monday");
+ok(count(TtCron::expand(TtCron::parse('0 3 1 11-1 *'), t('2026-11-01'), t('2027-03-01'))) === 3, 'month 11-1 wraps (Nov, Dec, Jan)');
+ok(array_map(fn($x) => date('D', $x), TtCron::expand(TtCron::parse('0 3 * * 7'), t('2026-11-02'), t('2026-11-09'))) === ['Sun'], 'weekday 7 is Sunday');
 $r = TtCron::expand(TtCron::parse('30 3 * * *'), t('2026-03-28 00:00'), t('2026-03-31 00:00'));
 ok(!in_array('2026-03-29 03:30', hm($r), true) && count($r) === 2, '03:30 does not exist on the spring clock change day', hm($r));
 $r = TtCron::expand(TtCron::parse('* * * * *'), $from, $from + 86400, 10);
@@ -77,8 +106,22 @@ $r = TtCron::expand(TtCron::parse('0 1 * * 1'), t('2026-11-01'), t('2026-12-01')
 ok(hm($r) === ['2026-11-02 01:00'], 'first Monday', hm($r));
 $g = TtCron::guard('[[ $(((($(date +%s)-$(grep -Pom1 "^sbSynced=\K.*" /proc/mdstat))/86400)%7)) -eq 0 ]] && /usr/local/emhttp/webGui/scripts/parity_control resume &> /dev/null || :');
 ok($g['kind'] === 'every7', 'guard every 7th day');
+// The guard is shell arithmetic at the moment crond starts the line (about 1 s into the minute): whole days since sbSynced,
+// truncated, modulo 7. Expected dates: the guard text from update.parity.php evaluated by bash and date at hh:mm:01 of each
+// day, and the same line run by Unraid 7.4.1's crond (research notes 2026-12-11). The day the check started counts as day 0
+// for 24 hours, so a resume 13 h after the start passes too.
 $r = TtCron::expand(TtCron::parse('0 1 * * *'), t('2026-11-01'), t('2026-11-30'), 100, $g, t('2026-11-03 12:00'));
-ok(hm($r) === ['2026-11-03 01:00', '2026-11-10 01:00', '2026-11-17 01:00', '2026-11-24 01:00'], 'every 7th day from the base', hm($r));
+ok(hm($r) === ['2026-11-03 01:00', '2026-11-04 01:00', '2026-11-11 01:00', '2026-11-18 01:00', '2026-11-25 01:00'], 'every 7th day, counted at the start time', hm($r));
+$r = TtCron::expand(TtCron::parse('0 20 * * *'), t('2026-11-01 19:00'), t('2026-11-30'), 100, $g, t('2026-11-01 18:00'));
+ok(hm($r) === ['2026-11-01 20:00', '2026-11-08 20:00', '2026-11-15 20:00', '2026-11-22 20:00', '2026-11-29 20:00'], 'a resume 26 h after the start is day 1, not day 0', hm($r));
+$r = TtCron::expand(TtCron::parse('0 12 * * *'), t('2026-11-03 12:00'), t('2026-11-30'), 100, $g, t('2026-11-03 12:00:03'));
+ok(hm($r) === ['2026-11-03 12:00', '2026-11-04 12:00', '2026-11-11 12:00', '2026-11-18 12:00', '2026-11-25 12:00'], 'same clock time, check started 3 s into the minute: day 7 falls short by 2 s', hm($r));
+$r = TtCron::expand(TtCron::parse('0 12 * * *'), t('2026-11-03 12:00'), t('2026-11-30'), 100, $g, t('2026-11-03 12:00:01'));
+ok(hm($r) === ['2026-11-03 12:00', '2026-11-10 12:00', '2026-11-17 12:00', '2026-11-24 12:00'], 'same clock time, check started 1 s into the minute: day 7 passes', hm($r));
+$r = TtCron::expand(TtCron::parse('59 17 * * *'), t('2026-11-01 17:00'), t('2026-11-17'), 100, $g, t('2026-11-01 18:00'));
+ok(hm($r) === ['2026-11-01 17:59', '2026-11-02 17:59', '2026-11-09 17:59', '2026-11-16 17:59'], 'a minute before the check started is day 0 too (shell division rounds toward zero)', hm($r));
+$r = TtCron::expand(TtCron::parse('0 1 * * *'), t('2026-11-01'), t('2026-11-08'), 100, $g, null);
+ok(count($r) === 7, 'base unknown (no check running): shown daily');
 
 // --- words ---
 ok(TtCron::describe(TtCron::parse('40 3 * * *')) === 'every day at 03:40', 'describe daily', TtCron::describe(TtCron::parse('40 3 * * *')));

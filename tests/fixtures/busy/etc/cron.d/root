@@ -1,0 +1,21 @@
+# Generated system monitoring schedule:
+*/1 * * * * /usr/local/emhttp/plugins/dynamix/scripts/monitor &> /dev/null
+
+# Generated parity check schedule:
+30 0 7 * * /usr/local/sbin/mdcmd check NOCORRECT &> /dev/null || :
+# Generated schedules for parity.check.tuning
+30 0 * * * /usr/local/emhttp/plugins/parity.check.tuning/parity.check.tuning.php "resume" &> /dev/null
+30 16 * * * /usr/local/emhttp/plugins/parity.check.tuning/parity.check.tuning.php "pause" &> /dev/null
+*/7 * * * * /usr/local/emhttp/plugins/parity.check.tuning/parity.check.tuning.php "monitor" &>/dev/null
+# Generated btrfs scrub disk2 schedule:
+0 3 * * 3 /usr/local/emhttp/plugins/dynamix/scripts/btrfs_scrub start /mnt/disk2 &> /dev/null
+# Generated btrfs balance disk3 schedule:
+0 3 18 * * /usr/local/emhttp/plugins/dynamix/scripts/btrfs_balance start /mnt/disk3 -dusage=50 &> /dev/null
+# Generated btrfs scrub disk3 schedule:
+0 3 27 * * /usr/local/emhttp/plugins/dynamix/scripts/btrfs_scrub start /mnt/disk3 &> /dev/null
+# Generated btrfs balance disk2 schedule:
+0 3 28 * * /usr/local/emhttp/plugins/dynamix/scripts/btrfs_balance start /mnt/disk2 -dusage=50 &> /dev/null
+# Generated schedule for Mover Tuning move:
+17 * * * * /usr/local/emhttp/plugins/ca.mover.tuning/mover start |& logger -t move
+# Appdata.Backup cron settings
+30 4 * * * php /usr/local/emhttp/plugins/appdata.backup/scripts/backup.php > /dev/null

@@ -1,0 +1,21 @@
+Menu="Timetable:3"
+Title="Plan"
+Tag="list-ol"
+Markdown="false"
+---
+<?php
+/* Plan: which jobs to move, in what order and to which time, so they stop meeting each other and the heavy ones keep
+ * out of the hours that should be quiet, if any (none by default; nights for noise, days for a cheap night rate). Rendered on the server by
+ * include/Render.php and include/Plan.php. Read-only: the preference is a GET form whose values only change what this
+ * page shows; assets/timetable.js keeps the choice in the browser (localStorage). Nothing is written on the server. */
+$tt_root = ($docroot ?? '/usr/local/emhttp') . '/plugins/unraid-timetable';
+require_once "$tt_root/include/Render.php";
+$tt_v = substr(md5((string)@md5_file("$tt_root/assets/timetable.js") . @md5_file("$tt_root/assets/timetable.css")), 0, 10);
+$tt_view = new TtView($docroot ?? '/usr/local/emhttp', $display ?? []);
+$tt_dark = in_array($display['theme'] ?? '', ['black', 'gray'], true);
+?>
+<div class="tt<?=$tt_dark ? ' tt-dark' : ''?>" id="tt-plan">
+<?=$tt_view->planView($_GET)?>
+</div>
+<?php /* every tab of the page is in one document; the Timeline tab's script ran before this tab existed */ ?>
+<script src="/plugins/unraid-timetable/assets/timetable.js?v=<?=$tt_v?>"></script>

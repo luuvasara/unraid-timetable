@@ -1,0 +1,8 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>plex</Name>
+  <Repository>plexinc/pms-docker</Repository>
+  <Config Name="Config" Target="/config" Default="/mnt/user/appdata/plex" Mode="rw" Type="Path" Display="advanced">/mnt/user/appdata/plex</Config>
+  <Config Name="Media" Target="/media" Default="" Mode="rw" Type="Path" Display="always">/mnt/user/media/</Config>
+  <Config Name="Claim" Target="PLEX_CLAIM" Default="" Mode="" Type="Variable" Display="always">claim-FIXTURE-SECRET-1</Config>
+</Container>

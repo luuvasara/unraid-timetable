@@ -61,7 +61,7 @@ ok($mv['link'] === '/Settings/Scheduler' && $mv['tab'] === 'tab2', 'mover links 
 
 $ab = $by['Appdata backup'];
 ok(in_array('stops_containers', $ab['impact'], true) && in_array('array_io', $ab['impact'], true), 'appdata backup stops containers and writes to the array', $ab['impact']);
-ok(str_contains($ab['note'], '(of the 14 it lists), one after the other') && str_contains($ab['note'], '/mnt/user/backups/appdata'), 'appdata note', $ab['note']);
+ok(str_contains($ab['note'], "(of the 14 it lists; Docker's list of containers could not be read, so a listed container that is gone or not running is counted too), one after the other") && str_contains($ab['note'], '/mnt/user/backups/appdata'), 'appdata note', $ab['note']);
 ok(($ab['stops'] ?? null) === ['plex', 'sonarr', 'radarr', 'prowlarr', 'bazarr', 'homeassistant', 'nextcloud', 'photos', 'jellyfin', 'downloads', 'paperless', 'passwords'], 'appdata backup names the containers it stops, in its own order, without skipped and dontStop ones', $ab['stops'] ?? null);
 ok(str_contains($ab['note'], 'Stops 12 containers at 03:00: plex, sonarr, radarr, prowlarr, bazarr, homeassistant, nextcloud, photos (+4 more)'), 'appdata note lists the first names and the rest as a count', $ab['note']);
 ok($ab['duration']['sec'] === 3130 && $ab['duration']['basis'] === 'history', 'appdata duration from ab.log', $ab['duration']);
@@ -143,6 +143,37 @@ ok(!$has('parity-parity', 'parity-check', 'parity-check-increment-parity-check-t
 $bp = array_values(array_filter($ws, fn($w) => $w['rule'] === 'backup-parity' && $w['jobs'][0] === 'parity-check'));
 ok($bp && str_starts_with($bp[0]['title'], 'Appdata backup stops containers during Parity check'), 'backup-parity title names the backup as the one that stops containers', $bp[0]['title'] ?? null);
 foreach ($ws as $w) ok($w['why'] !== '' && str_starts_with($w['example'], 'Ex.') && $w['title'] !== '', "warning {$w['rule']} has title, reason, example");
+
+// run-parts: only what Unraid's own /usr/bin/run-parts (7.4.1) runs is a job. The cases and the expected list come from a run
+// of that script on the same folder: it ran a.sh, d.sh.orig, n-link (a link to a.sh) and o.sh.save, nothing else.
+$rp = sys_get_temp_dir() . '/tt-runparts-' . getmypid();
+if (!is_dir($rp) && !mkdir("$rp/etc/cron.daily", 0755, true)) { echo "FAIL cannot make $rp\n"; exit(1); }
+mkdir("$rp/var/spool/cron/crontabs", 0755, true);
+file_put_contents("$rp/var/spool/cron/crontabs/root", "40 4 * * * /usr/bin/run-parts /etc/cron.daily 1> /dev/null\n");
+foreach (['a.sh' => 0755, 'b.sh' => 0644, 'c.sh.bak' => 0755, 'd.sh.orig' => 0755, 'e.sh~' => 0755, 'f g.sh' => 0755, 'h.rpmnew' => 0755, 'i.new' => 0755,
+          'k.swp' => 0755, 'l,' => 0755, 'm^' => 0755, '.hidden' => 0755, 'o.sh.save' => 0755, 'p.rpmsave' => 0755, 'q.rpmorig' => 0755] as $f => $mode) {
+    file_put_contents("$rp/etc/cron.daily/$f", "#!/bin/sh\necho $f\n"); chmod("$rp/etc/cron.daily/$f", $mode);
+}
+mkdir("$rp/etc/cron.daily/jdir", 0755); symlink('a.sh', "$rp/etc/cron.daily/n-link"); symlink('missing', "$rp/etc/cron.daily/r-dangling");
+$rc = (new TtCollect($rp, $now))->collect();
+$ran = array_values(array_map(fn($j) => $j['title'], array_filter($rc['jobs'], fn($j) => str_starts_with($j['source']['via'] ?? '', '/etc/cron.daily/'))));
+sort($ran);
+ok($ran === ['a.sh', 'd.sh.orig', 'n-link', 'o.sh.save'], 'run-parts jobs are the files run-parts runs: executable, regular, no backup suffix, no space', $ran);
+ok((bool)array_filter($rc['notes'], fn($x) => str_contains($x, '/etc/cron.daily/b.sh is left out') && str_contains($x, 'not executable')), 'a script that is not executable is named in the notes', $rc['notes']);
+exec('rm -rf ' . escapeshellarg($rp));
+// @daily and the like: no time of day, so no bars; the five-field line next to it is drawn (control)
+$rp = sys_get_temp_dir() . '/tt-macros-' . getmypid();
+if (!mkdir("$rp/var/spool/cron/crontabs", 0755, true)) { echo "FAIL cannot make $rp\n"; exit(1); }
+file_put_contents("$rp/var/spool/cron/crontabs/root", "@daily ID=nightly /usr/local/bin/nightly.sh\n@daily /usr/local/bin/unnamed.sh\n@midnight ID=m /usr/local/bin/midnight.sh\n0 0 * * * /usr/local/bin/fixed.sh\n");
+$mc = (new TtCollect($rp, $now))->collect(); $mj = $mc['jobs'];
+TtAnalyse::prepare($mj);
+$mt = []; foreach ($mj as $j) $mt[$j['title']] = $j;
+$drawn = array_unique(array_map(fn($w) => $w[0], TtAnalyse::windows($mj, $now, $now + 7 * 86400)));
+$ids = array_column($mj, 'id', 'title');
+ok(isset($ids['fixed.sh'], $ids['nightly.sh']) && in_array($ids['fixed.sh'], $drawn, true) && !in_array($ids['nightly.sh'], $drawn, true), 'an @daily line has no bars, the 00:00 line next to it has', [$drawn, array_keys($ids)]);
+ok(str_starts_with($mt['nightly.sh']['schedule']['text'] ?? '', 'every 24 hours, counted from its last run (@daily)'), '@daily says it counts from the last run', $mt['nightly.sh']['schedule'] ?? null);
+ok(str_starts_with($mt['unnamed.sh']['schedule']['text'] ?? '', 'never:') && str_starts_with($mt['midnight.sh']['schedule']['text'] ?? '', 'never:'), 'an unnamed @daily and @midnight never run', [$mt['unnamed.sh']['schedule'] ?? null, $mt['midnight.sh']['schedule'] ?? null]);
+exec('rm -rf ' . escapeshellarg($rp));
 
 echo ($fail ? "FAIL $fail of $n" : "ok   collect: $n checks") . "\n";
 exit($fail ? 1 : 0);

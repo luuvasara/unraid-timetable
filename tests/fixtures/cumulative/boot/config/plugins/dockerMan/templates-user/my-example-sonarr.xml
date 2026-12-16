@@ -1,0 +1,8 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>example-sonarr</Name>
+  <Repository>binhex/arch-sonarr</Repository>
+  <Config Name="Config" Target="/config" Default="/mnt/user/appdata/example-sonarr" Mode="rw" Type="Path" Display="advanced">/mnt/user/appdata/example-sonarr</Config>
+  <Config Name="Media" Target="/media" Default="" Mode="rw" Type="Path" Display="always">/mnt/user/media/</Config>
+  <Config Name="Api" Target="SONARR_API_KEY" Default="" Mode="" Type="Variable" Display="always">FIXTURE-SECRET-2</Config>
+</Container>
