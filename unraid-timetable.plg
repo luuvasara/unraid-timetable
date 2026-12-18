@@ -1,13 +1,13 @@
 <?xml version='1.0' standalone='yes'?>
 <!DOCTYPE PLUGIN [
   <!ENTITY name      "unraid-timetable">
-  <!ENTITY author    "Timetable project">
-  <!ENTITY version   "2026.12.16c">
+  <!ENTITY author    "luuvasara">
+  <!ENTITY version   "2026.12.18a">
   <!ENTITY gitURL    "https://raw.githubusercontent.com/luuvasara/unraid-timetable/main">
   <!ENTITY pluginURL "&gitURL;/&name;.plg">
   <!ENTITY pkg       "&name;-&version;-x86_64-1.txz">
   <!ENTITY pkgURL    "&gitURL;/packages/&pkg;">
-  <!ENTITY md5       "07cf46e8b7953678670630a0a1c6ca1b">
+  <!ENTITY md5       "18eb5e34c21895c347272c1b3efd160e">
 ]>
 <!-- A read-only overview of everything scheduled on the server, with warnings when jobs overlap or clash.
      Bump &version; on EVERY change (YYYY.MM.DD plus an optional letter); build.sh fills in &md5;.
@@ -16,6 +16,9 @@
         launch="Settings/Timetable" pluginURL="&pluginURL;" support="https://github.com/luuvasara/unraid-timetable/issues">
 
 <CHANGES>
+###2026.12.18a
+- Author shown as luuvasara.
+
 ###2026.12.16c
 - A run that goes on past midnight is marked as overlapping on each day only where it meets another job on that day: a check from Saturday into Sunday that meets a job on Saturday only is no longer marked on Sunday.
 ###2026.12.16b

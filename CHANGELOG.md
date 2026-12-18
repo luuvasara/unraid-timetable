@@ -2,6 +2,9 @@
 
 Copied by the build from the <CHANGES> block of unraid-timetable.plg; edit the .plg, not this file.
 
+## 2026.12.18a
+- Author shown as luuvasara.
+
 ## 2026.12.16c
 - A run that goes on past midnight is marked as overlapping on each day only where it meets another job on that day: a check from Saturday into Sunday that meets a job on Saturday only is no longer marked on Sunday.
 ## 2026.12.16b
